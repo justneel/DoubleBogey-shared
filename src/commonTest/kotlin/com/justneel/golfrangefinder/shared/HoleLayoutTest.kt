@@ -3,6 +3,7 @@ package com.justneel.golfrangefinder.shared
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Hole
 import com.justneel.golfrangefinder.shared.scene.HoleLayout
+import com.justneel.golfrangefinder.shared.scene.SceneFrame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,6 +21,33 @@ class HoleLayoutTest {
     )
 
     private val straightHole = Hole(ref = 1, line = listOf(tee, north(tee, 200.0)), green = green)
+
+    @Test
+    fun theSceneTakesItsSizeFromTheFrame() {
+        val watch = HoleLayout.build(straightHole, tee)
+        assertEquals(200.0, watch.width)
+        assertEquals(200.0, watch.height)
+
+        val phone = HoleLayout.build(straightHole, tee, frame = SceneFrame.rectangle(width = 200.0, height = 420.0))
+        assertEquals(200.0, phone.width)
+        assertEquals(420.0, phone.height)
+    }
+
+    @Test
+    fun aTallFrameZoomsInOnALongHole() {
+        val watch = HoleLayout.build(straightHole, tee).placement.unitsPerMeter
+        val phone = HoleLayout.build(straightHole, tee, frame = SceneFrame.rectangle(width = 200.0, height = 420.0)).placement.unitsPerMeter
+        assertTrue(phone > watch, "phone scale $phone should exceed watch scale $watch")
+    }
+
+    @Test
+    fun theMapStaysInsideTheMapAreaOfARectangularFrame() {
+        val frame = SceneFrame.rectangle(width = 200.0, height = 420.0, margin = 8.0)
+        val scene = HoleLayout.build(straightHole, tee, frame = frame)
+        val points = scene.line + scene.green!! + scene.player
+        assertTrue(points.all { it.x in frame.mapLeft..frame.mapRight }, "x outside the map area")
+        assertTrue(points.all { it.y in frame.mapTop..frame.mapBottom }, "y outside the map area")
+    }
 
     @Test
     fun greenAppearsAbovePlayerWhenHoleRunsNorth() {

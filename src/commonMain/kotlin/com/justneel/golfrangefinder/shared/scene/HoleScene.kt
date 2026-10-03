@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** A point on the watch screen, in a square of [HoleScene.size] units. x is right, y is down. */
+/** A point in a scene, in the scene's own units. x is right, y is down. */
 data class ScreenPoint(val x: Double, val y: Double)
 
 /** A bunker or water hazard with the distances a player needs to clear it. */
@@ -34,7 +34,7 @@ data class HazardMarker(
 data class DoglegMarker(val point: ScreenPoint, val yardsFromPlayer: Int, val yardsToGreen: Int)
 
 /**
- * Maps a position on the course to a point on the watch screen: rotated so the aim direction points up,
+ * Maps a position on the course to a point in the scene: rotated so the aim direction points up,
  * then scaled and shifted to fit. Use it to place anything else on the map, such as aerial imagery.
  */
 class ScenePlacement internal constructor(
@@ -56,9 +56,35 @@ class ScenePlacement internal constructor(
     }
 }
 
-/** Everything the watch needs to draw one hole from the player's position, already rotated and scaled. */
+/**
+ * The rectangle a hole map is laid out in, in scene units, and the part of it that holds the map. The rest
+ * of the rectangle is free for text.
+ */
+data class SceneFrame(
+    val width: Double,
+    val height: Double,
+    val mapLeft: Double,
+    val mapTop: Double,
+    val mapRight: Double,
+    val mapBottom: Double,
+) {
+    companion object {
+        /** The round watch screen: a 200-unit square, with room for text at the top and bottom. */
+        val Watch = SceneFrame(width = 200.0, height = 200.0, mapLeft = 16.0, mapTop = 46.0, mapRight = 184.0, mapBottom = 176.0)
+
+        /**
+         * A rectangular screen with the map filling all of it except a [margin] around the edge. Keep [width] at 200
+         * and scale [height] with the screen's shape, so label sizes and the GPS circle look the same as on the watch.
+         */
+        fun rectangle(width: Double, height: Double, margin: Double = 8.0) =
+            SceneFrame(width, height, margin, margin, width - margin, height - margin)
+    }
+}
+
+/** Everything a hole map needs to draw one hole from the player's position, already rotated and scaled to a [width] by [height] area. */
 data class HoleScene(
-    val size: Double,
+    val width: Double,
+    val height: Double,
     val player: ScreenPoint,
     /** The line of play from the player to the green. */
     val line: List<ScreenPoint>,
@@ -75,12 +101,6 @@ data class HoleScene(
 )
 
 object HoleLayout {
-    /** The area of the screen that holds the map, in screen units. The rest holds text. */
-    private const val MAP_LEFT = 16.0
-    private const val MAP_RIGHT = 184.0
-    /** The default top and bottom of the map. Pass a smaller `mapBottom` to [build] to leave room for text along the bottom edge. */
-    const val MAP_TOP = 46.0
-    const val MAP_BOTTOM = 176.0
     private const val MAX_SCALE = 3.5
 
     /** A hazard this close to the green is a greenside hazard. */
@@ -97,16 +117,14 @@ object HoleLayout {
      * Lays out [hole] for a player at [player].
      *
      * The map is rotated so that the next target points up. The target is the first dogleg ahead,
-     * or the green if there is none. Pass [aimAt] to override it.
+     * or the green if there is none. Pass [aimAt] to override it. The map fits inside [frame].
      */
     fun build(
         hole: Hole,
         player: LatLng,
-        size: Double = 200.0,
+        frame: SceneFrame = SceneFrame.Watch,
         aimAt: LatLng? = null,
         accuracyMeters: Double? = null,
-        mapTop: Double = MAP_TOP,
-        mapBottom: Double = MAP_BOTTOM,
     ): HoleScene {
         val remaining = remainingLine(hole, player)
         val doglegPoints = hole.doglegs().filter { it in remaining }
@@ -143,9 +161,9 @@ object HoleLayout {
         val maxY = fitPoints.maxOf { it.y }
         val w = max(maxX - minX, 1.0)
         val h = max(maxY - minY, 1.0)
-        val scale = min(min((MAP_RIGHT - MAP_LEFT) / w, (mapBottom - mapTop) / h), MAX_SCALE)
-        val centerX = (MAP_LEFT + MAP_RIGHT) / 2
-        val top = mapTop + ((mapBottom - mapTop) - h * scale) / 2
+        val scale = min(min((frame.mapRight - frame.mapLeft) / w, (frame.mapBottom - frame.mapTop) / h), MAX_SCALE)
+        val centerX = (frame.mapLeft + frame.mapRight) / 2
+        val top = frame.mapTop + ((frame.mapBottom - frame.mapTop) - h * scale) / 2
 
         val placement = ScenePlacement(
             player = player,
@@ -175,7 +193,8 @@ object HoleLayout {
         }
 
         return HoleScene(
-            size = size,
+            width = frame.width,
+            height = frame.height,
             player = toScreen(player),
             line = remaining.map(::toScreen),
             green = green?.map(::toScreen),
