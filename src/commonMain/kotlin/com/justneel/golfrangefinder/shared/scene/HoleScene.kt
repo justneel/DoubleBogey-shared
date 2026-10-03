@@ -1,4 +1,4 @@
-package com.justneel.golfrangefinder.shared.watch
+package com.justneel.golfrangefinder.shared.scene
 
 import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.GreenDistances
@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** A point on the watch screen, in a square of [WatchScene.size] units. x is right, y is down. */
+/** A point on the watch screen, in a square of [HoleScene.size] units. x is right, y is down. */
 data class ScreenPoint(val x: Double, val y: Double)
 
 /** A bunker or water hazard with the distances a player needs to clear it. */
@@ -20,7 +20,7 @@ data class HazardMarker(
     val frontYards: Int,
     val carryYards: Int,
     /**
-     * True when the hazard is within [WatchLayout.NEAR_GREEN_METERS] of the green. The green's own distances
+     * True when the hazard is within [HoleLayout.NEAR_GREEN_METERS] of the green. The green's own distances
      * already cover it, so the map can skip this hazard's labels.
      */
     val nearGreen: Boolean = false,
@@ -57,7 +57,7 @@ class ScenePlacement internal constructor(
 }
 
 /** Everything the watch needs to draw one hole from the player's position, already rotated and scaled. */
-data class WatchScene(
+data class HoleScene(
     val size: Double,
     val player: ScreenPoint,
     /** The line of play from the player to the green. */
@@ -74,7 +74,7 @@ data class WatchScene(
     val placement: ScenePlacement,
 )
 
-object WatchLayout {
+object HoleLayout {
     /** The area of the screen that holds the map, in screen units. The rest holds text. */
     private const val MAP_LEFT = 16.0
     private const val MAP_RIGHT = 184.0
@@ -107,7 +107,7 @@ object WatchLayout {
         accuracyMeters: Double? = null,
         mapTop: Double = MAP_TOP,
         mapBottom: Double = MAP_BOTTOM,
-    ): WatchScene {
+    ): HoleScene {
         val remaining = remainingLine(hole, player)
         val doglegPoints = hole.doglegs().filter { it in remaining }
         val green = hole.green
@@ -174,7 +174,7 @@ object WatchLayout {
             )
         }
 
-        return WatchScene(
+        return HoleScene(
             size = size,
             player = toScreen(player),
             line = remaining.map(::toScreen),

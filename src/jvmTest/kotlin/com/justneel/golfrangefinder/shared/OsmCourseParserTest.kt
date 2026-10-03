@@ -96,7 +96,7 @@ class GreensideBunkersOnBuchananFieldsTest {
     @Test
     fun everyBunkerOnHoleOneIsGreenside() {
         val hole = course.holes.first { it.ref == 1 }
-        val scene = com.justneel.golfrangefinder.shared.watch.WatchLayout.build(hole, hole.tee)
+        val scene = com.justneel.golfrangefinder.shared.scene.HoleLayout.build(hole, hole.tee)
         assertEquals(2, scene.bunkers.size)
         assertTrue(scene.bunkers.all { it.nearGreen })
     }

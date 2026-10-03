@@ -1,4 +1,4 @@
-package com.justneel.golfrangefinder.shared.watch
+package com.justneel.golfrangefinder.shared.scene
 
 import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng

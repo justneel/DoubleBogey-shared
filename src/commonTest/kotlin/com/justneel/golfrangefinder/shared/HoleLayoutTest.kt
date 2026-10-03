@@ -2,12 +2,12 @@ package com.justneel.golfrangefinder.shared
 
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Hole
-import com.justneel.golfrangefinder.shared.watch.WatchLayout
+import com.justneel.golfrangefinder.shared.scene.HoleLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class WatchLayoutTest {
+class HoleLayoutTest {
     private val tee = LatLng(37.98, -122.06)
 
     private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
@@ -23,7 +23,7 @@ class WatchLayoutTest {
 
     @Test
     fun greenAppearsAbovePlayerWhenHoleRunsNorth() {
-        val scene = WatchLayout.build(straightHole, tee)
+        val scene = HoleLayout.build(straightHole, tee)
         assertTrue(scene.green!!.all { it.y < scene.player.y })
     }
 
@@ -35,13 +35,13 @@ class WatchLayoutTest {
             line = listOf(tee, LatLng(tee.lat, tee.lon + 0.00227)),
             green = green.map { LatLng(it.lat - 0.0017, it.lon + 0.00227 - 0.00001) },
         )
-        val scene = WatchLayout.build(east, tee)
+        val scene = HoleLayout.build(east, tee)
         assertTrue(scene.green!!.all { it.y < scene.player.y })
     }
 
     @Test
     fun reportsGreenDistancesFromPlayer() {
-        val scene = WatchLayout.build(straightHole, tee)
+        val scene = HoleLayout.build(straightHole, tee)
         assertEquals(200.0 * 1.0936, scene.greenDistances!!.centerYards, 2.0)
     }
 
@@ -50,7 +50,7 @@ class WatchLayoutTest {
         val bend = north(tee, 100.0)
         val finish = LatLng(bend.lat + 100.0 / 111_195.0, bend.lon + 0.0013)
         val hole = Hole(ref = 2, line = listOf(tee, bend, finish), green = listOf(finish, finish, finish))
-        val scene = WatchLayout.build(hole, tee)
+        val scene = HoleLayout.build(hole, tee)
         val dogleg = scene.doglegs.single()
         assertEquals(109.0, dogleg.yardsFromPlayer.toDouble(), 2.0)
         // The bend is the aim point, so it sits straight above the player.
@@ -63,7 +63,7 @@ class WatchLayoutTest {
         val bend = north(tee, 100.0)
         val finish = LatLng(bend.lat + 100.0 / 111_195.0, bend.lon + 0.0013)
         val hole = Hole(ref = 2, line = listOf(tee, bend, finish), green = listOf(finish, finish, finish))
-        val scene = WatchLayout.build(hole, north(tee, 130.0).copy(lon = tee.lon + 0.0003))
+        val scene = HoleLayout.build(hole, north(tee, 130.0).copy(lon = tee.lon + 0.0003))
         assertTrue(scene.doglegs.isEmpty())
     }
 
@@ -75,8 +75,8 @@ class WatchLayoutTest {
 
     @Test
     fun accuracyCircleGrowsWithGpsError() {
-        val sharp = WatchLayout.build(straightHole, tee, accuracyMeters = 3.0).accuracyRadius
-        val loose = WatchLayout.build(straightHole, tee, accuracyMeters = 40.0).accuracyRadius
+        val sharp = HoleLayout.build(straightHole, tee, accuracyMeters = 3.0).accuracyRadius
+        val loose = HoleLayout.build(straightHole, tee, accuracyMeters = 40.0).accuracyRadius
         assertTrue(loose > sharp)
     }
 }
@@ -88,7 +88,7 @@ class ScenePlacementTest {
 
     @Test
     fun placementAgreesWithTheSceneItBuilt() {
-        val scene = WatchLayout.build(hole, tee)
+        val scene = HoleLayout.build(hole, tee)
         val player = scene.placement.toScreen(tee)
         assertEquals(scene.player.x, player.x, 1e-6)
         assertEquals(scene.player.y, player.y, 1e-6)
@@ -98,7 +98,7 @@ class ScenePlacementTest {
 
     @Test
     fun placementHandlesPositionsOutsideTheMap() {
-        val scene = WatchLayout.build(hole, tee)
+        val scene = HoleLayout.build(hole, tee)
         // A point well behind the player lands below the map area, which is what imagery needs.
         assertTrue(scene.placement.toScreen(north(tee, -100.0)).y > scene.player.y)
     }
@@ -121,7 +121,7 @@ class GreensideHazardTest {
         val fairway = box(east(north(tee, 150.0), 10.0), 6.0, 6.0)     // 100 m short of the green
         val hole = Hole(1, listOf(tee, greenCenter), green = green, bunkers = listOf(greenside, fairway))
 
-        val bunkers = WatchLayout.build(hole, tee).bunkers
+        val bunkers = HoleLayout.build(hole, tee).bunkers
 
         assertEquals(listOf(true, false), bunkers.map { it.nearGreen })
     }
@@ -168,14 +168,14 @@ class PastGreenFrontTest {
     @Test
     fun waterThatEndsBeforeTheGreenIsLabeled() {
         val pond = box(east(north(tee, 150.0), 20.0), 15.0, 20.0)         // ends 170 m out
-        val scene = WatchLayout.build(Hole(1, line, green = green, water = listOf(pond)), tee)
+        val scene = HoleLayout.build(Hole(1, line, green = green, water = listOf(pond)), tee)
         assertEquals(false, scene.water.single().pastGreenFront)
     }
 
     @Test
     fun waterThatRunsPastTheFrontOfTheGreenIsNot() {
         val pond = box(east(north(tee, 200.0), 25.0), 15.0, 90.0)         // ends 290 m out, past the green's front
-        val scene = WatchLayout.build(Hole(1, line, green = green, water = listOf(pond)), tee)
+        val scene = HoleLayout.build(Hole(1, line, green = green, water = listOf(pond)), tee)
         assertEquals(true, scene.water.single().pastGreenFront)
     }
 }
@@ -189,7 +189,7 @@ class WalkLayoutTest {
 
     @Test
     fun theTeeIsStraightAheadOfThePlayer() {
-        val scene = com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next, player)
+        val scene = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next, player)
         assertEquals(scene.player.x, scene.tee.x, 1.0)
         assertTrue(scene.tee.y < scene.player.y)
         assertEquals(com.justneel.golfrangefinder.shared.geo.Geo.distanceYards(player, teeSpot).toInt().toDouble(), scene.yardsToTee.toDouble(), 1.0)
@@ -201,29 +201,29 @@ class WalkLayoutTest {
             east(north(player, 100.0), 40.0), east(north(player, 100.0), 46.0),
             east(north(player, 106.0), 46.0), east(north(player, 106.0), 40.0),
         )
-        val withBox = com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next.copy(tees = listOf(box)), player)
+        val withBox = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next.copy(tees = listOf(box)), player)
         assertEquals(1, withBox.teeBoxes.size)
         // The box is farther away than the start of the hole line, so the distance grows.
-        assertTrue(withBox.yardsToTee > com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next, player).yardsToTee)
+        assertTrue(withBox.yardsToTee > com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next, player).yardsToTee)
     }
 
     @Test
     fun withACompassTheMapPointsTheWayThePlayerFaces() {
         // The tee is north of the player. Facing east, it's off to the left.
-        val scene = com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 90.0)
+        val scene = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 90.0)
         assertTrue(scene.tee.x < scene.player.x)
         assertEquals(-90.0, scene.turnDegrees!!, 1.0)
     }
 
     @Test
     fun facingTheTeeMeansNoTurn() {
-        val scene = com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 0.0)
+        val scene = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 0.0)
         assertEquals(0.0, scene.turnDegrees!!, 1.0)
         assertEquals(scene.player.x, scene.tee.x, 1.0)
     }
 
     @Test
     fun withoutACompassThereIsNoTurnAdvice() {
-        assertEquals(null, com.justneel.golfrangefinder.shared.watch.WalkLayout.build(next, player).turnDegrees)
+        assertEquals(null, com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next, player).turnDegrees)
     }
 }

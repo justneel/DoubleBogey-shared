@@ -12,8 +12,11 @@ import kotlin.math.tan
 /** A map tile in the standard "slippy map" scheme used by most imagery services. */
 data class TileId(val z: Int, val x: Int, val y: Int)
 
-/** Web Mercator math: converts between positions and tile coordinates. */
-object WebMercator {
+/**
+ * Map tile math: converts between positions and tile coordinates, and picks the tiles that cover an area.
+ * It uses the Web Mercator projection, which imagery services use for their tiles.
+ */
+object MapTiles {
     const val TILE_SIZE = 256
 
     /** The world's width in pixels at zoom [z]. */
