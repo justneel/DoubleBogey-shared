@@ -1,0 +1,61 @@
+package com.justneel.golfrangefinder.shared
+
+import com.justneel.golfrangefinder.shared.geo.LatLng
+import com.justneel.golfrangefinder.shared.model.Course
+import com.justneel.golfrangefinder.shared.model.Hole
+import com.justneel.golfrangefinder.shared.scorecard.HoleCard
+import com.justneel.golfrangefinder.shared.scorecard.Scorecard
+import com.justneel.golfrangefinder.shared.scorecard.Tee
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ScorecardTest {
+    private val tees = listOf(Tee("blue", "Blue", 29.6, 83, 450), Tee("red", "Red", 28.0, 83, 300))
+    private val card = Scorecard(
+        courseId = 1L,
+        tees = tees,
+        holes = listOf(
+            HoleCard(1, par = 4, yards = mapOf("blue" to 290, "red" to 200)),
+            HoleCard(2, par = 3, yards = mapOf("blue" to 160, "red" to 100)),
+        ),
+    )
+
+    @Test
+    fun aConsistentCardHasNoProblems() {
+        assertEquals(emptyList(), card.problems())
+        assertEquals(7, card.totalPar)
+        assertEquals(290, card.yards("blue", 1))
+    }
+
+    @Test
+    fun problemsAreReportedInPlainWords() {
+        val broken = card.copy(
+            tees = tees.map { if (it.id == "blue") it.copy(totalYards = 999) else it },
+            holes = card.holes + HoleCard(3, par = 9, yards = mapOf("green" to 100)),
+        )
+        val problems = broken.problems()
+        assertTrue(problems.any { "par 9" in it })
+        assertTrue(problems.any { "unknown tee: green" in it })
+        assertTrue(problems.any { "add up to 450, but its total is 999" in it })
+    }
+
+    @Test
+    fun applyingACardNumbersHolesTheWayTheCourseDoes() {
+        // OSM calls the second hole "7" and the first hole "4".
+        val line = listOf(LatLng(37.0, -122.0), LatLng(37.001, -122.0))
+        val course = Course(1L, "Test", listOf(Hole(4, line), Hole(7, line), Hole(9, line)))
+        val mapped = card.copy(
+            holes = listOf(
+                card.holes[0].copy(osmRef = 4),
+                card.holes[1].copy(osmRef = 7),
+            ),
+        )
+
+        val merged = course.withScorecard(mapped)
+
+        assertEquals(listOf(1, 2, 9), merged.holes.map { it.ref })
+        assertEquals(listOf(4, 3, null), merged.holes.map { it.par })
+        assertEquals(mapped, merged.scorecard)
+    }
+}

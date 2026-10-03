@@ -1,0 +1,80 @@
+package com.justneel.golfrangefinder.shared.osm
+
+import com.justneel.golfrangefinder.shared.model.Course
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.parameters
+import kotlinx.serialization.json.Json
+
+class OverpassException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * Sends Overpass QL queries. The public Overpass servers are often overloaded,
+ * so the client tries each endpoint in order and returns the first valid response.
+ */
+class OverpassClient(
+    private val endpoints: List<String> = DEFAULT_ENDPOINTS,
+    private val http: HttpClient = defaultHttpClient(),
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun fetchCourse(courseWayId: Long): Course {
+        val response = query(OverpassQueries.courseFeatures(courseWayId))
+        return OsmCourseParser.parse(response, courseWayId)
+    }
+
+    /** Lists golf courses (name and ID only) near a point. */
+    suspend fun findCoursesNear(lat: Double, lon: Double, radiusMeters: Int = 5_000): List<CourseSummary> =
+        query(OverpassQueries.coursesNear(lat, lon, radiusMeters)).elements
+            .filter { it.tags["leisure"] == "golf_course" }
+            .map { CourseSummary(it.id, it.type, it.tags["name"]) }
+
+    suspend fun query(ql: String): OverpassResponse {
+        val failures = mutableListOf<String>()
+        for (endpoint in endpoints) {
+            try {
+                val body = http.submitForm(endpoint, parameters { append("data", ql) }).bodyAsText()
+                // Overpass reports some errors as an HTML or XML page with a 200 status.
+                if (!body.trimStart().startsWith("{")) {
+                    failures += "$endpoint: server returned a non-JSON error page"
+                    continue
+                }
+                val parsed = json.decodeFromString(OverpassResponse.serializer(), body)
+                if (parsed.elements.isEmpty() && parsed.remark?.contains("error", ignoreCase = true) == true) {
+                    failures += "$endpoint: ${parsed.remark}"
+                    continue
+                }
+                return parsed
+            } catch (e: Exception) {
+                failures += "$endpoint: ${e.message ?: e::class.simpleName}"
+            }
+        }
+        throw OverpassException("All Overpass endpoints failed:\n" + failures.joinToString("\n"))
+    }
+
+    companion object {
+        val DEFAULT_ENDPOINTS = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
+        )
+
+        fun defaultHttpClient() = HttpClient {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 60_000
+                connectTimeoutMillis = 10_000
+            }
+            defaultRequest {
+                // Overpass operators ask clients to identify themselves.
+                header(HttpHeaders.UserAgent, "GolfRangefinder/0.1 (prototype)")
+            }
+        }
+    }
+}
+
+data class CourseSummary(val osmId: Long, val osmType: String, val name: String?)

@@ -1,0 +1,116 @@
+package com.justneel.golfrangefinder.shared.model
+
+import com.justneel.golfrangefinder.shared.geo.Geo
+import com.justneel.golfrangefinder.shared.geo.LatLng
+import com.justneel.golfrangefinder.shared.scorecard.Scorecard
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+
+@Serializable
+data class Course(
+    val osmId: Long,
+    val name: String?,
+    val holes: List<Hole>,
+    /** The course's printed scorecard, when the server has one. */
+    val scorecard: Scorecard? = null,
+) {
+    /**
+     * This course with [card] applied. Each hole gets the card's par, and holes are numbered the way the card
+     * numbers them. A card hole's `osmRef` says which mapped hole it is. Mapped holes the card doesn't mention are
+     * kept, with their own numbers and no par.
+     */
+    fun withScorecard(card: Scorecard): Course {
+        val byRef = holes.associateBy { it.ref }
+        val claimed = mutableSetOf<Int>()
+        val fromCard = card.holes.mapNotNull { entry ->
+            val ref = entry.osmRef ?: entry.hole
+            val mapped = byRef[ref] ?: return@mapNotNull null
+            claimed += ref
+            mapped.copy(ref = entry.hole, par = entry.par)
+        }
+        val unmatched = holes.filter { it.ref !in claimed }
+        return copy(holes = (fromCard + unmatched).sortedBy { it.ref }, scorecard = card)
+    }
+}
+
+/**
+ * One hole, built from OpenStreetMap data. Only [ref] and [line] are required.
+ * Every other feature can be missing, because OSM coverage varies by course.
+ *
+ * @property line The hole line from the tee (first point) to the green (last point).
+ * @property green The green outline, or null if the green isn't mapped.
+ * @property pin The pin position, or null if not mapped.
+ * @property fairways Fairway outlines (outer rings).
+ * @property bunkers Bunker outlines.
+ * @property water Water hazard outlines.
+ * @property tees Tee box outlines, when the course maps them.
+ */
+@Serializable
+data class Hole(
+    val ref: Int,
+    val line: List<LatLng>,
+    val green: List<LatLng>? = null,
+    val pin: LatLng? = null,
+    val fairways: List<List<LatLng>> = emptyList(),
+    val bunkers: List<List<LatLng>> = emptyList(),
+    val water: List<List<LatLng>> = emptyList(),
+    /** The par from the hole's OSM `par` tag, or null when the course doesn't map it. */
+    val par: Int? = null,
+    /** Tee box outlines from OSM `golf=tee` areas. Many courses don't map them. */
+    val tees: List<List<LatLng>> = emptyList(),
+) {
+    /**
+     * A par guessed from the length, using the usual guideline: up to 250 yards is a par 3, up to 470 a par 4,
+     * and longer a par 5. It's only a guess, because par also depends on the course.
+     */
+    val estimatedPar: Int
+        get() = when {
+            lengthYards <= 250.0 -> 3
+            lengthYards <= 470.0 -> 4
+            else -> 5
+        }
+
+    /** The mapped par if there is one, otherwise the estimate. */
+    val effectivePar: Int get() = par ?: estimatedPar
+
+    val parIsEstimated: Boolean get() = par == null
+
+    /** OSM has no tee features at some courses, so the start of the hole line stands in for the tee. */
+    val tee: LatLng get() = line.first()
+
+    val lengthYards: Double get() = Geo.metersToYards(Geo.polylineLengthMeters(line))
+
+    /**
+     * True if [p] is on the green, allowing [bufferMeters] for GPS error.
+     * Always false if the green isn't mapped.
+     */
+    fun isOnGreen(p: LatLng, bufferMeters: Double = 5.0): Boolean {
+        val outline = green ?: return false
+        return Geo.contains(outline, p) ||
+            Geo.distanceToPolylineMeters(p, outline + outline.first()) <= bufferMeters
+    }
+
+    /** The point [meters] along the hole line from the tee. Returns the green end if [meters] exceeds the length. */
+    fun pointAlong(meters: Double): LatLng {
+        var remaining = meters
+        for ((a, b) in line.zipWithNext()) {
+            val segment = Geo.distanceMeters(a, b)
+            if (remaining <= segment) {
+                val t = if (segment == 0.0) 0.0 else remaining / segment
+                return LatLng(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+            }
+            remaining -= segment
+        }
+        return line.last()
+    }
+
+    /** Interior line vertices where the direction changes by more than [thresholdDegrees]. */
+    fun doglegs(thresholdDegrees: Double = 20.0): List<LatLng> {
+        if (line.size < 3) return emptyList()
+        return (1 until line.lastIndex).filter { i ->
+            val inBearing = Geo.bearingDegrees(line[i - 1], line[i])
+            val outBearing = Geo.bearingDegrees(line[i], line[i + 1])
+            abs(Geo.angleDeltaDegrees(inBearing, outBearing)) > thresholdDegrees
+        }.map { line[it] }
+    }
+}

@@ -1,0 +1,63 @@
+package com.justneel.golfrangefinder.shared
+
+import com.justneel.golfrangefinder.shared.club.ClubBag
+import com.justneel.golfrangefinder.shared.geo.LatLng
+import com.justneel.golfrangefinder.shared.round.ClubStats
+import com.justneel.golfrangefinder.shared.round.ClubSuggester
+import com.justneel.golfrangefinder.shared.round.HoleScore
+import com.justneel.golfrangefinder.shared.round.PuttSuggester
+import com.justneel.golfrangefinder.shared.round.Shot
+import com.justneel.golfrangefinder.shared.round.ShotRating
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class ClubLogicTest {
+    private val here = LatLng(0.0, 0.0)
+
+    private fun shot(club: String, rating: ShotRating, yards: Int?) =
+        Shot(1, 1, club, rating, here, 0L, yards)
+
+    @Test
+    fun statsKeepGoodAndBadHitsSeparate() {
+        val stats = ClubStats.compute(
+            listOf(
+                shot("driver", ShotRating.Good, 240),
+                shot("driver", ShotRating.Good, 250),
+                shot("driver", ShotRating.Bad, 120),
+                shot("7i", ShotRating.Good, null),
+            ),
+        )
+        val driver = stats.getValue("driver")
+        assertEquals(245, driver.goodAverageYards)
+        assertEquals(2, driver.goodCount)
+        assertEquals(120, driver.badAverageYards)
+        assertEquals(1, driver.badCount)
+        // A shot with no measured distance isn't counted.
+        assertNull(stats["7i"])
+    }
+
+    @Test
+    fun suggestsTheClubClosestToTheDistance() {
+        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 148)?.id)
+        assertEquals("driver", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 300)?.id)
+    }
+
+    @Test
+    fun suggestionUsesGoodHitAveragesNotBadOnes() {
+        val stats = ClubStats.compute(
+            listOf(shot("7i", ShotRating.Good, 120), shot("7i", ShotRating.Bad, 60)),
+        )
+        // This player's 7 iron goes 120, so a 120-yard shot calls for it, ahead of the pitching wedge.
+        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, stats, 120)?.id)
+    }
+
+    @Test
+    fun puttSuggestionRounds() {
+        fun hole(putts: Int) = HoleScore(1, emptyList(), putts)
+        assertEquals(2, PuttSuggester.suggest(emptyList()))
+        assertEquals(2, PuttSuggester.suggest(listOf(hole(2), hole(2), hole(3))))
+        assertEquals(1, PuttSuggester.suggest(listOf(hole(0))))
+        assertEquals(4, PuttSuggester.suggest(listOf(hole(9))))
+    }
+}

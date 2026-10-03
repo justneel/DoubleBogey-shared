@@ -1,0 +1,76 @@
+package com.justneel.golfrangefinder.shared.scorecard
+
+import kotlinx.serialization.Serializable
+
+/**
+ * One set of tees on a course.
+ *
+ * @property id A short, stable key, such as "blue". Hole yardages refer to tees by this key.
+ */
+@Serializable
+data class Tee(
+    val id: String,
+    val name: String,
+    val rating: Double? = null,
+    val slope: Int? = null,
+    /** The yardage printed for the whole course from these tees. */
+    val totalYards: Int? = null,
+)
+
+/**
+ * One hole on the scorecard.
+ *
+ * @property hole The hole number as the course prints it.
+ * @property osmRef The `ref` of the matching hole in OpenStreetMap, when it differs from [hole].
+ * Mappers sometimes number holes differently from the course.
+ * @property yards Yardage from each tee, keyed by [Tee.id].
+ */
+@Serializable
+data class HoleCard(
+    val hole: Int,
+    val par: Int,
+    val handicap: Int? = null,
+    val osmRef: Int? = null,
+    val yards: Map<String, Int> = emptyMap(),
+)
+
+/** What the course's printed scorecard says: tees, then par and yardage for each hole. */
+@Serializable
+data class Scorecard(
+    val courseId: Long,
+    val tees: List<Tee>,
+    val holes: List<HoleCard>,
+) {
+    val totalPar: Int get() = holes.sumOf { it.par }
+
+    fun hole(number: Int): HoleCard? = holes.firstOrNull { it.hole == number }
+
+    /** The yardage of [holeNumber] from the tee with [teeId], or null if the card doesn't list it. */
+    fun yards(teeId: String, holeNumber: Int): Int? = hole(holeNumber)?.yards?.get(teeId)
+
+    /** The yardages added up for one tee. */
+    fun summedYards(teeId: String): Int = holes.sumOf { it.yards[teeId] ?: 0 }
+
+    /**
+     * Problems in the card, as messages for a person to read. An empty list means the card is consistent.
+     * It checks that every hole has a sensible par, that yardages refer to real tees, and that each tee's
+     * hole yardages add up to its printed total.
+     */
+    fun problems(): List<String> = buildList {
+        val teeIds = tees.map { it.id }.toSet()
+        if (holes.map { it.hole }.toSet().size != holes.size) add("Hole numbers repeat.")
+        holes.forEach { hole ->
+            if (hole.par !in 3..6) add("Hole ${hole.hole} has par ${hole.par}.")
+            (hole.yards.keys - teeIds).forEach { add("Hole ${hole.hole} lists yardage for an unknown tee: $it.") }
+            (teeIds - hole.yards.keys).forEach { add("Hole ${hole.hole} has no yardage for the $it tee.") }
+        }
+        val osmRefs = holes.mapNotNull { it.osmRef }
+        if (osmRefs.toSet().size != osmRefs.size) add("Two holes point at the same OSM hole.")
+        tees.forEach { tee ->
+            val total = tee.totalYards
+            if (total != null && summedYards(tee.id) != total) {
+                add("The ${tee.id} tee's holes add up to ${summedYards(tee.id)}, but its total is $total.")
+            }
+        }
+    }
+}
