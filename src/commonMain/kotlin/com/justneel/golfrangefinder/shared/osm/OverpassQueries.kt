@@ -12,10 +12,13 @@ object OverpassQueries {
         out tags center;
     """.trimIndent()
 
-    /** Fetches every golf feature inside the course area, plus water and sand. */
-    fun courseFeatures(courseWayId: Long): String = """
+    /**
+     * Fetches every golf feature inside the course area, plus water and sand. [osmType] is `way` or `relation`:
+     * some courses are mapped as a multipolygon relation.
+     */
+    fun courseFeatures(courseId: Long, osmType: String = "way"): String = """
         [out:json][timeout:60];
-        way($courseWayId)->.course;
+        $osmType($courseId)->.course;
         .course map_to_area->.area;
         (
           .course;

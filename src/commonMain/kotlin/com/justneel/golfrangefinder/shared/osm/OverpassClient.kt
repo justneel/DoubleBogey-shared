@@ -23,9 +23,10 @@ class OverpassClient(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun fetchCourse(courseWayId: Long): Course {
-        val response = query(OverpassQueries.courseFeatures(courseWayId))
-        return OsmCourseParser.parse(response, courseWayId)
+    suspend fun fetchCourse(courseId: Long, osmType: String = "way"): Course {
+        require(osmType == "way" || osmType == "relation") { "OSM type must be way or relation, not $osmType" }
+        val response = query(OverpassQueries.courseFeatures(courseId, osmType))
+        return OsmCourseParser.parse(response, courseId)
     }
 
     /** Lists golf courses (name and ID only) near a point. */
