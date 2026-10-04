@@ -41,6 +41,33 @@ class ScorecardTest {
     }
 
     @Test
+    fun parCanDifferByTee() {
+        val withShortcut = card.copy(
+            tees = tees.map { if (it.id == "red") it.copy(gender = "w", par = 6) else it.copy(par = 7) },
+            holes = card.holes.map { if (it.hole == 1) it.copy(parByTee = mapOf("red" to 3)) else it },
+        )
+
+        assertEquals(emptyList(), withShortcut.problems())
+        assertEquals(4, withShortcut.par("blue", 1))
+        assertEquals(3, withShortcut.par("red", 1))
+        assertEquals(7, withShortcut.totalPar("blue"))
+        assertEquals(6, withShortcut.totalPar("red"))
+    }
+
+    @Test
+    fun badParByTeeIsReported() {
+        val broken = card.copy(
+            tees = tees.map { if (it.id == "blue") it.copy(par = 9) else it },
+            holes = card.holes.map { it.copy(parByTee = mapOf("green" to 3, "red" to it.par)) },
+        )
+        val problems = broken.problems()
+
+        assertTrue(problems.any { "unknown tee: green" in it })
+        assertTrue(problems.any { "repeats its par for the red tee" in it })
+        assertTrue(problems.any { "add up to par 7, but its par is 9" in it })
+    }
+
+    @Test
     fun applyingACardNumbersHolesTheWayTheCourseDoes() {
         // OSM calls the second hole "7" and the first hole "4".
         val line = listOf(LatLng(37.0, -122.0), LatLng(37.001, -122.0))
