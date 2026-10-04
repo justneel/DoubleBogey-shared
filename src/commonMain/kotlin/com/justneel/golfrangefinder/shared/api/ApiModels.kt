@@ -13,6 +13,11 @@ data class CourseSummaryDto(
     val center: LatLng,
     val holeCount: Int,
     val hasScorecard: Boolean,
+    /**
+     * False when OpenStreetMap doesn't map this course's holes, so the server has no map data for it. The course is
+     * listed so it can be found, but it can't be played yet.
+     */
+    val mapped: Boolean = true,
     /** Distance from the search point, when the search was by location. */
     val distanceMeters: Double? = null,
 )
@@ -40,4 +45,7 @@ data class MosaicInfoDto(
 )
 
 @Serializable
-data class ErrorDto(val error: String)
+data class ErrorDto(val error: String, val code: String? = null)
+
+/** [ErrorDto.code] for a course that's listed but has no map data yet. */
+const val ERROR_COURSE_NOT_MAPPED = "course-not-mapped"

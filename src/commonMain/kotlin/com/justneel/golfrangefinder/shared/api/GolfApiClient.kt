@@ -17,7 +17,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** The server answered with an error, or couldn't be understood. */
-class ApiException(val status: Int, message: String) : Exception(message)
+class ApiException(val status: Int, message: String, val code: String? = null) : Exception(message) {
+    val isCourseNotMapped: Boolean get() = code == ERROR_COURSE_NOT_MAPPED
+}
 
 /** An imagery image from the server and where it sits on the map. */
 class MosaicImage(val jpeg: ByteArray, val info: MosaicInfoDto)
@@ -86,8 +88,8 @@ class GolfApiClient(
             configure()
         }
         if (!response.status.isSuccess()) {
-            val message = runCatching { json.decodeFromString(ErrorDto.serializer(), response.bodyAsText()).error }.getOrNull()
-            throw ApiException(response.status.value, message ?: "The server answered ${response.status.value}.")
+            val error = runCatching { json.decodeFromString(ErrorDto.serializer(), response.bodyAsText()) }.getOrNull()
+            throw ApiException(response.status.value, error?.error ?: "The server answered ${response.status.value}.", error?.code)
         }
         return response
     }
