@@ -135,6 +135,23 @@ object Geo {
         )
     }
 
+    /** The point [fraction] of the way along [line], measured by distance: 0 is the first point and 1 is the last. */
+    fun pointAlong(line: List<LatLng>, fraction: Double): LatLng {
+        require(line.isNotEmpty()) { "A line needs at least one point." }
+        if (line.size == 1) return line.first()
+        val target = polylineLengthMeters(line) * fraction.coerceIn(0.0, 1.0)
+        var walked = 0.0
+        for ((a, b) in line.zipWithNext()) {
+            val length = distanceMeters(a, b)
+            if (walked + length >= target && length > 0.0) {
+                val t = (target - walked) / length
+                return LatLng(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+            }
+            walked += length
+        }
+        return line.last()
+    }
+
     /** Points along [line] spaced about [stepMeters] apart, including the vertices. */
     fun samplePolyline(line: List<LatLng>, stepMeters: Double): List<LatLng> {
         if (line.size < 2) return line

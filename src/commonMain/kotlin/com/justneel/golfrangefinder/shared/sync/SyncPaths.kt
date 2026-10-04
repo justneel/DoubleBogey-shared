@@ -1,5 +1,6 @@
 package com.justneel.golfrangefinder.shared.sync
 
+import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.round.Device
 
 /**
@@ -25,6 +26,15 @@ object SyncPaths {
     const val LAUNCH_HOST = "round"
 
     fun launchLink(roundId: String) = "$LAUNCH_SCHEME://$LAUNCH_HOST/$roundId"
+
+    /**
+     * Debug messages the phone sends so one device can drive the watch's simulated sensors while you test indoors.
+     * They're messages, not data items, so the Data Layer doesn't keep them. The watch acts on them only in builds
+     * that simulate sensors.
+     */
+    const val DEBUG_PREFIX = "/debug/"
+    const val DEBUG_POSITION = "/debug/position"
+    const val DEBUG_SWING = "/debug/swing"
 
     /** The key of the asset that holds a JSON payload. */
     const val PAYLOAD_KEY = "json"
@@ -72,5 +82,17 @@ object SyncPaths {
         if (parts.size != 2 || parts[0].isEmpty()) return null
         val device = Device.entries.firstOrNull { it.name.lowercase() == parts[1] } ?: return null
         return parts[0] to device
+    }
+
+    /** The payload of a [DEBUG_POSITION] message: "lat,lon". */
+    fun encodePosition(p: LatLng): ByteArray = "${p.lat},${p.lon}".toByteArray()
+
+    /** The position in a [DEBUG_POSITION] payload, or null if it isn't one. */
+    fun decodePosition(payload: ByteArray): LatLng? {
+        val parts = payload.decodeToString().split(',')
+        if (parts.size != 2) return null
+        val lat = parts[0].toDoubleOrNull() ?: return null
+        val lon = parts[1].toDoubleOrNull() ?: return null
+        return LatLng(lat, lon)
     }
 }

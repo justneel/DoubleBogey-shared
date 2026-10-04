@@ -1,5 +1,6 @@
 package com.justneel.golfrangefinder.shared
 
+import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.round.Device
 import com.justneel.golfrangefinder.shared.sync.SyncPaths
 import kotlin.test.Test
@@ -14,6 +15,19 @@ class SyncPathsTest {
         assertTrue(SyncPaths.isBag(SyncPaths.BAG))
         assertFalse(SyncPaths.isCourse(SyncPaths.BAG))
         assertFalse(SyncPaths.isRoundCopy(SyncPaths.course(1L)))
+    }
+
+    @Test
+    fun aDebugPositionSurvivesAMessage() {
+        val p = LatLng(37.98123456, -122.06123456)
+        assertEquals(p, SyncPaths.decodePosition(SyncPaths.encodePosition(p)))
+    }
+
+    @Test
+    fun aBadDebugPositionIsIgnored() {
+        assertEquals(null, SyncPaths.decodePosition("nope".toByteArray()))
+        assertEquals(null, SyncPaths.decodePosition("1,x".toByteArray()))
+        assertEquals(null, SyncPaths.decodePosition(ByteArray(0)))
     }
 
     @Test

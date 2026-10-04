@@ -20,6 +20,31 @@ class GeoTest {
     }
 
     @Test
+    fun pointAlongAStraightLineIsProportional() {
+        val line = listOf(origin, north(origin, 200.0))
+        assertEquals(0.0, Geo.distanceMeters(origin, Geo.pointAlong(line, 0.0)), 0.01)
+        assertEquals(100.0, Geo.distanceMeters(origin, Geo.pointAlong(line, 0.5)), 0.5)
+        assertEquals(200.0, Geo.distanceMeters(origin, Geo.pointAlong(line, 1.0)), 0.5)
+    }
+
+    @Test
+    fun pointAlongFollowsABendByDistance() {
+        // 100 m north, then 300 m east: a quarter of the way is the corner.
+        val corner = north(origin, 100.0)
+        val east = LatLng(corner.lat, corner.lon + 300.0 / (111_195.0 * kotlin.math.cos(Math.toRadians(corner.lat))))
+        val line = listOf(origin, corner, east)
+        assertEquals(0.0, Geo.distanceMeters(corner, Geo.pointAlong(line, 0.25)), 1.0)
+        assertEquals(150.0, Geo.distanceMeters(corner, Geo.pointAlong(line, 0.625)), 2.0)
+    }
+
+    @Test
+    fun pointAlongClampsTheFraction() {
+        val line = listOf(origin, north(origin, 100.0))
+        assertEquals(line.first(), Geo.pointAlong(line, -1.0))
+        assertEquals(0.0, Geo.distanceMeters(line.last(), Geo.pointAlong(line, 2.0)), 0.01)
+    }
+
+    @Test
     fun metersConvertToYards() {
         assertEquals(109.36, Geo.metersToYards(100.0), 0.01)
     }
