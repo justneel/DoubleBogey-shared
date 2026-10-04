@@ -33,6 +33,43 @@ class RoundEngineTest {
 
     private fun start(startingHole: Int = 1) = RoundEngine.start(course, startingHole, "r1", 0L)
 
+    private val card = com.justneel.golfrangefinder.shared.scorecard.Scorecard(
+        courseId = 1,
+        tees = listOf(
+            com.justneel.golfrangefinder.shared.scorecard.Tee("blue", "Blue"),
+            com.justneel.golfrangefinder.shared.scorecard.Tee("red", "Red", gender = "w"),
+        ),
+        holes = (1..3).map {
+            com.justneel.golfrangefinder.shared.scorecard.HoleCard(
+                it, par = 4, parByTee = if (it == 2) mapOf("red" to 3) else emptyMap(),
+                yards = mapOf("blue" to 300, "red" to 250),
+            )
+        },
+    )
+
+    @Test
+    fun aRoundFromAForwardTeeScoresAgainstThatTeesPar() {
+        val withCard = course.withScorecard(card)
+        var s = RoundEngine.start(withCard, 2, "r1", 0L, teeId = "red")
+        assertEquals("red", s.teeId)
+        assertEquals(3, s.currentHole.par)
+
+        s = RoundEngine.finishHole(s, putts = 2)
+        assertEquals(3, s.completedHoles.single().par)
+
+        val restored = RoundEngine.restore(withCard, RoundEngine.snapshot(s))!!
+        assertEquals("red", restored.teeId)
+        assertEquals(listOf(3, 4, 4), restored.holes.map { it.par })
+        assertEquals("red", RoundEngine.toRound(restored, null).teeId)
+    }
+
+    @Test
+    fun anUnknownTeeIsIgnored() {
+        val s = RoundEngine.start(course.withScorecard(card), 1, "r1", 0L, teeId = "purple")
+        assertNull(s.teeId)
+        assertEquals(listOf(4, 4, 4), s.holes.map { it.par })
+    }
+
     @Test
     fun startsOnTheRequestedHoleAndWrapsAround() {
         assertEquals(listOf(2, 3, 1), start(2).holes.map { it.ref })

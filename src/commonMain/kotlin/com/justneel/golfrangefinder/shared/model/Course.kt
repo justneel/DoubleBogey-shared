@@ -31,6 +31,17 @@ data class Course(
         val unmatched = holes.filter { it.ref !in claimed }
         return copy(holes = (fromCard + unmatched).sortedBy { it.ref }, scorecard = card)
     }
+
+    /**
+     * This course with each hole's par taken from the tee with [teeId]. A hole can play as a par 3 from the forward
+     * tees and a par 4 from the rest. Holes the card doesn't list keep their par. A null or unknown [teeId] changes nothing.
+     * Call this after [withScorecard], because it looks holes up by the card's hole numbers.
+     */
+    fun withTee(teeId: String?): Course {
+        val card = scorecard ?: return this
+        if (teeId == null || card.tees.none { it.id == teeId }) return this
+        return copy(holes = holes.map { hole -> card.par(teeId, hole.ref)?.let { hole.copy(par = it) } ?: hole })
+    }
 }
 
 /**

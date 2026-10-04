@@ -39,6 +39,8 @@ data class RoundState(
     /** Where the player first stood on the green. Used to measure the last shot. */
     val greenEntry: LatLng? = null,
     val startedAtMs: Long = 0L,
+    /** The scorecard tee the round is played from. [course] already has each hole's par from it. */
+    val teeId: String? = null,
     /** Says which change this state is. Used to decide which copy of a round wins when two devices disagree. */
     val revisionInfo: RevisionInfo = RevisionInfo(),
 ) {
@@ -67,6 +69,7 @@ data class RoundSnapshot(
     val greenEntry: LatLng?,
     val startedAtMs: Long,
     val revisionInfo: RevisionInfo = RevisionInfo(),
+    val teeId: String? = null,
 )
 
 /**
@@ -86,11 +89,13 @@ object RoundEngine {
         greenEntry = state.greenEntry,
         startedAtMs = state.startedAtMs,
         revisionInfo = state.revisionInfo,
+        teeId = state.teeId,
     )
 
     /** Rebuilds a round from a snapshot. Returns null if the snapshot doesn't fit the course. */
     fun restore(course: Course, snapshot: RoundSnapshot): RoundState? {
         if (course.osmId != snapshot.courseId) return null
+        val course = course.withTee(snapshot.teeId)
         val holes = HoleSequence.order(course, snapshot.startingHole)
         if (snapshot.holeIndex !in holes.indices) return null
         return RoundState(
@@ -104,14 +109,18 @@ object RoundEngine {
             completedHoles = snapshot.completedHoles,
             greenEntry = snapshot.greenEntry,
             startedAtMs = snapshot.startedAtMs,
+            teeId = snapshot.teeId,
             revisionInfo = snapshot.revisionInfo,
         )
     }
 
-    fun start(course: Course, startingHole: Int, roundId: String, nowMs: Long): RoundState {
-        val holes = HoleSequence.order(course, startingHole)
+    /** Starts a round. With a [teeId], each hole's par is the par from that tee. */
+    fun start(course: Course, startingHole: Int, roundId: String, nowMs: Long, teeId: String? = null): RoundState {
+        val played = course.withTee(teeId)
+        val holes = HoleSequence.order(played, startingHole)
         require(holes.isNotEmpty()) { "Course has no holes" }
-        return RoundState(roundId = roundId, course = course, holes = holes, startedAtMs = nowMs)
+        val validTee = teeId?.takeIf { id -> course.scorecard?.tees?.any { it.id == id } == true }
+        return RoundState(roundId = roundId, course = played, holes = holes, startedAtMs = nowMs, teeId = validTee)
     }
 
     /** Records the player's position. Moves to [HolePhase.OnGreen] when the player reaches the green after hitting at least one shot. */
@@ -201,6 +210,7 @@ object RoundEngine {
         startedAtMs = state.startedAtMs,
         finishedAtMs = finishedAtMs,
         holes = state.completedHoles,
+        teeId = state.teeId,
     )
 
     private fun enterGreen(state: RoundState, at: LatLng): RoundState =

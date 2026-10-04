@@ -56,6 +56,8 @@ data class Round(
     val startedAtMs: Long,
     val finishedAtMs: Long? = null,
     val holes: List<HoleScore>,
+    /** The tee the round was played from, as a scorecard tee id. Null when the player didn't choose one. */
+    val teeId: String? = null,
 ) {
     val totalStrokes: Int get() = holes.sumOf { it.strokes }
 

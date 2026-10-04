@@ -68,6 +68,20 @@ class ScorecardTest {
     }
 
     @Test
+    fun aCourseTakesItsParsFromTheChosenTee() {
+        val line = listOf(LatLng(37.0, -122.0), LatLng(37.001, -122.0))
+        val course = Course(1L, "Test", listOf(Hole(1, line), Hole(2, line), Hole(5, line)))
+        val card = card.copy(holes = card.holes.map { if (it.hole == 1) it.copy(parByTee = mapOf("red" to 3)) else it })
+        val withCard = course.withScorecard(card)
+
+        assertEquals(listOf(4, 3, null), withCard.holes.map { it.par })
+        assertEquals(listOf(3, 3, null), withCard.withTee("red").holes.map { it.par })
+        assertEquals(listOf(4, 3, null), withCard.withTee("blue").holes.map { it.par })
+        assertEquals(withCard, withCard.withTee(null))
+        assertEquals(withCard, withCard.withTee("purple"))
+    }
+
+    @Test
     fun applyingACardNumbersHolesTheWayTheCourseDoes() {
         // OSM calls the second hole "7" and the first hole "4".
         val line = listOf(LatLng(37.0, -122.0), LatLng(37.001, -122.0))
