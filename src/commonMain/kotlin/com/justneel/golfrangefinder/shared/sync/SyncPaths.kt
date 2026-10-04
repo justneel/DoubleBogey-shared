@@ -23,12 +23,12 @@ object SyncPaths {
     /** The key of the content hash that every item carries, so a sender can skip an item that hasn't changed. */
     const val HASH_KEY = "hash"
 
-    /** Imagery travels as two assets: the JPEG, and a JSON file saying where the image sits on the map. */
+    /** Imagery travels as two assets, one data item per hole: the JPEG, and a JSON file saying where the image sits on the map. */
     const val IMAGE_KEY = "image"
     const val IMAGE_BOUNDS_KEY = "bounds"
 
     fun course(courseId: Long) = "$COURSES_PREFIX/$courseId"
-    fun imagery(courseId: Long) = "$IMAGERY_PREFIX/$courseId"
+    fun imagery(courseId: Long, holeRef: Int) = "$IMAGERY_PREFIX/$courseId/$holeRef"
 
     /** Where [device] keeps its copy of the round in progress. */
     fun roundCopy(roundId: String, device: Device) = "$ROUND_COPIES_PREFIX$roundId/${device.name.lowercase()}"
@@ -39,8 +39,15 @@ object SyncPaths {
     fun isCourse(path: String) = path.startsWith("$COURSES_PREFIX/")
     fun isImagery(path: String) = path.startsWith("$IMAGERY_PREFIX/")
 
-    /** The course ID at the end of an imagery path, or null if the path isn't one. */
-    fun imageryCourseId(path: String): Long? = if (isImagery(path)) path.removePrefix("$IMAGERY_PREFIX/").toLongOrNull() else null
+    /** The course ID and hole in an imagery path, or null if the path isn't one. */
+    fun imageryKey(path: String): Pair<Long, Int>? {
+        if (!isImagery(path)) return null
+        val parts = path.removePrefix("$IMAGERY_PREFIX/").split('/')
+        if (parts.size != 2) return null
+        val courseId = parts[0].toLongOrNull() ?: return null
+        val holeRef = parts[1].toIntOrNull() ?: return null
+        return courseId to holeRef
+    }
     fun isBag(path: String) = path == BAG
     fun isRoundCopy(path: String) = roundCopyId(path) != null && roundCopyDevice(path) != null
 

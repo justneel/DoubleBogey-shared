@@ -27,6 +27,9 @@ data class CourseDetailDto(
     val ingestedAtMs: Long,
 )
 
+/** The response header that carries a [MosaicInfoDto] as JSON, next to the image bytes. */
+const val MOSAIC_INFO_HEADER = "X-Mosaic-Info"
+
 /** Where a stitched imagery image sits. The image itself comes from the matching `.jpg` endpoint. */
 @Serializable
 data class MosaicInfoDto(

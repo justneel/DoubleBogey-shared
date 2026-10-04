@@ -22,10 +22,13 @@ class SyncPathsTest {
     }
 
     @Test
-    fun imageryPathsCarryTheCourseId() {
-        assertTrue(SyncPaths.isImagery(SyncPaths.imagery(31345297L)))
-        assertEquals(31345297L, SyncPaths.imageryCourseId(SyncPaths.imagery(31345297L)))
-        assertEquals(null, SyncPaths.imageryCourseId("/courses/1"))
+    fun imageryPathsCarryTheCourseAndTheHole() {
+        assertEquals("/imagery/31345297/4", SyncPaths.imagery(31345297L, 4))
+        assertTrue(SyncPaths.isImagery(SyncPaths.imagery(31345297L, 4)))
+        assertEquals(31345297L to 4, SyncPaths.imageryKey(SyncPaths.imagery(31345297L, 4)))
+        assertEquals(null, SyncPaths.imageryKey("/courses/1"))
+        assertEquals(null, SyncPaths.imageryKey("/imagery/31345297"))
+        assertEquals(null, SyncPaths.imageryKey("/imagery/31345297/x"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.justneel.golfrangefinder.shared.api
 
+import com.justneel.golfrangefinder.shared.imagery.HOLE_IMAGERY_ZOOM
 import com.justneel.golfrangefinder.shared.model.Course
 import com.justneel.golfrangefinder.shared.model.CourseJson
 import com.justneel.golfrangefinder.shared.scorecard.Scorecard
@@ -60,23 +61,22 @@ class GolfApiClient(
         decode(Scorecard.serializer(), get("/v1/courses/$courseId/scorecard").text())
 
     /**
-     * An image of the course, or of one hole when [holeNumber] is given.
-     * The server may use a lower [zoom] than asked for if the image would be too big. [MosaicImage.info] says what it used.
+     * An image of the course, or of one hole when [holeNumber] is given. The server may use a lower [zoom] than asked
+     * for if the image would be too big. [MosaicImage.info] says what it used, and where the image sits.
      */
     suspend fun mosaic(courseId: Long, zoom: Int = 18, holeNumber: Int? = null, marginMeters: Double? = null): MosaicImage {
-        fun io.ktor.client.request.HttpRequestBuilder.query() {
+        val response = get("/v1/courses/$courseId/imagery/mosaic.jpg") {
             parameter("zoom", zoom)
             holeNumber?.let { parameter("hole", it) }
             marginMeters?.let { parameter("marginMeters", it) }
         }
-        val info = decode(MosaicInfoDto.serializer(), get("/v1/courses/$courseId/imagery/mosaic.json") { query() }.text())
-        val jpeg = get("/v1/courses/$courseId/imagery/mosaic.jpg") {
-            parameter("zoom", info.zoom)
-            holeNumber?.let { parameter("hole", it) }
-            marginMeters?.let { parameter("marginMeters", it) }
-        }.bytes()
-        return MosaicImage(jpeg, info)
+        val header = response.headers[MOSAIC_INFO_HEADER]
+            ?: throw ApiException(200, "The server's answer didn't say where the image sits.")
+        return MosaicImage(response.bytes(), decode(MosaicInfoDto.serializer(), header))
     }
+
+    /** The image the apps draw behind hole [holeRef]: the finest zoom, over the hole and a margin around it. */
+    suspend fun holeImagery(courseId: Long, holeRef: Int): MosaicImage = mosaic(courseId, zoom = HOLE_IMAGERY_ZOOM, holeNumber = holeRef)
 
     // --- Plumbing ---
 
