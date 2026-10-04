@@ -192,4 +192,37 @@ class RoundMergeTest {
         assertEquals(1, RoundEngine.toRound(ended, finishedAtMs = 1L).holes.size)
         assertSame(ended, RoundEngine.endRound(ended))
     }
+
+    @Test
+    fun aScoredHoleRemembersItsPar() {
+        val atTheGreen = RoundEngine.markOnGreen(RoundEngine.onPosition(RoundEngine.start(course, 1, "r1", 0L), tee))
+        val scored = RoundEngine.finishHole(atTheGreen, putts = 2)
+
+        assertEquals(course.holes.first().effectivePar, scored.completedHoles.single().par)
+    }
+
+    @Test
+    fun aRoundReadsItsScoreAgainstPar() {
+        val started = RoundEngine.start(course, 1, "r1", 0L)
+        val onTheGreen = RoundEngine.markOnGreen(started)
+        val scored = RoundEngine.finishHole(onTheGreen, putts = 6)
+
+        val round = RoundEngine.toRound(scored, finishedAtMs = 1L)
+
+        assertEquals(6, round.totalStrokes)
+        assertEquals(course.holes.first().effectivePar, round.totalPar)
+        assertEquals(6 - course.holes.first().effectivePar, round.scoreToPar)
+        assertEquals(6, round.totalPutts)
+    }
+
+    @Test
+    fun aRoundWithoutKnownParsHasNoScoreAgainstPar() {
+        val round = com.justneel.golfrangefinder.shared.round.Round(
+            id = "r", courseId = 1L, courseName = null, startedAtMs = 0L,
+            holes = listOf(com.justneel.golfrangefinder.shared.round.HoleScore(1, emptyList(), putts = 2)),
+        )
+
+        assertEquals(null, round.totalPar)
+        assertEquals(null, round.scoreToPar)
+    }
 }

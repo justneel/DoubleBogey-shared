@@ -19,6 +19,16 @@ class ClubLogicTest {
         Shot(1, 1, club, rating, here, 0L, yards)
 
     @Test
+    fun aShotThatWentNowhereDoesNotCountTowardAClubsDistance() {
+        val stats = ClubStats.compute(
+            listOf(shot("driver", ShotRating.Good, 240), shot("driver", ShotRating.Good, 0), shot("driver", ShotRating.Good, 3)),
+        )
+
+        assertEquals(1, stats.getValue("driver").goodCount)
+        assertEquals(240, stats.getValue("driver").goodAverageYards)
+    }
+
+    @Test
     fun statsKeepGoodAndBadHitsSeparate() {
         val stats = ClubStats.compute(
             listOf(

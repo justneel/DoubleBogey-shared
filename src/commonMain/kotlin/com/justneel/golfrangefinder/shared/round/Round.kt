@@ -20,7 +20,18 @@ data class Shot(
     val from: LatLng,
     val timestampMs: Long,
     val distanceYards: Int? = null,
-)
+) {
+    /**
+     * [distanceYards] when it's a real shot distance, otherwise null. A shot that went almost nowhere, such as one
+     * added by hand where the player stood, has no distance worth reporting or averaging.
+     */
+    val measuredDistanceYards: Int? get() = distanceYards?.takeIf { it >= MIN_MEASURED_YARDS }
+
+    companion object {
+        /** Below this, the player is still standing at the spot they hit from. */
+        const val MIN_MEASURED_YARDS = 10
+    }
+}
 
 /** A swing the watch detected that the player hasn't confirmed yet. */
 @Serializable
@@ -31,6 +42,8 @@ data class HoleScore(
     val holeRef: Int,
     val shots: List<Shot>,
     val putts: Int,
+    /** The hole's par when it was played, so a score can be read against par without the course. Null if it wasn't known. */
+    val par: Int? = null,
 ) {
     val strokes: Int get() = shots.size + putts
 }
@@ -45,5 +58,13 @@ data class Round(
     val holes: List<HoleScore>,
 ) {
     val totalStrokes: Int get() = holes.sumOf { it.strokes }
+
+    /** The par of the holes played, or null if any hole's par isn't known. */
+    val totalPar: Int? get() = holes.map { it.par }.takeIf { pars -> pars.isNotEmpty() && pars.all { it != null } }?.sumOf { it!! }
+
+    /** Strokes over par (negative when under), or null if the par isn't known. */
+    val scoreToPar: Int? get() = totalPar?.let { totalStrokes - it }
+
+    val totalPutts: Int get() = holes.sumOf { it.putts }
     val allShots: List<Shot> get() = holes.flatMap { it.shots }
 }

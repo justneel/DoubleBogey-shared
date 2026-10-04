@@ -163,7 +163,7 @@ object RoundEngine {
     /** Scores the hole with [putts] putts. */
     fun finishHole(state: RoundState, putts: Int): RoundState {
         if (state.phase != HolePhase.Playing && state.phase != HolePhase.OnGreen) return state
-        val score = HoleScore(state.currentHole.ref, state.shots, putts.coerceAtLeast(0))
+        val score = HoleScore(state.currentHole.ref, state.shots, putts.coerceAtLeast(0), par = state.currentHole.effectivePar)
         val completed = state.completedHoles + score
         val last = state.holeIndex >= state.holes.lastIndex
         return state.copy(

@@ -12,11 +12,11 @@ data class ClubStats(
     val badAverageYards: Int?,
 ) {
     companion object {
-        /** Builds stats for every club that has at least one measured shot. */
+        /** Builds stats for every club that has at least one measured shot. Shots that went almost nowhere don't count. */
         fun compute(shots: List<Shot>): Map<String, ClubStats> =
-            shots.filter { it.distanceYards != null }.groupBy { it.clubId }.mapValues { (id, clubShots) ->
-                val good = clubShots.filter { it.rating == ShotRating.Good }.map { it.distanceYards!! }
-                val bad = clubShots.filter { it.rating == ShotRating.Bad }.map { it.distanceYards!! }
+            shots.filter { it.measuredDistanceYards != null }.groupBy { it.clubId }.mapValues { (id, clubShots) ->
+                val good = clubShots.filter { it.rating == ShotRating.Good }.map { it.measuredDistanceYards!! }
+                val bad = clubShots.filter { it.rating == ShotRating.Bad }.map { it.measuredDistanceYards!! }
                 ClubStats(
                     clubId = id,
                     goodCount = good.size,
