@@ -293,6 +293,25 @@ class MapPlacementAndViewTest {
     }
 
     @Test
+    fun theMapKeepsZoomingInAsThePlayerWalksTowardTheGreenEvenWithAShotBehind() {
+        val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.rectangle(200.0, 420.0)
+        val shot = north(tee, 20.0)
+        // A straight hole, so the height of what has to fit sets the scale, not its width.
+        val straight = Hole(
+            1, listOf(tee, green),
+            green = listOf(east(green, -8.0), east(green, 8.0), east(north(green, 15.0), 8.0), east(north(green, 15.0), -8.0)),
+        )
+        fun scaleAt(meters: Double): Double {
+            val player = north(tee, meters)
+            val behind = com.justneel.golfrangefinder.shared.geo.Geo.pullToward(player, shot, 25.0)
+            return HoleLayout.build(straight, player, frame = frame, alsoShow = listOf(behind)).placement.unitsPerMeter
+        }
+
+        assertTrue(scaleAt(120.0) > scaleAt(60.0), "closer to the green should be more zoomed in")
+        assertTrue(scaleAt(180.0) > scaleAt(120.0), "closer to the green should be more zoomed in")
+    }
+
+    @Test
     fun thePlayersOwnSpotOnTheMapIsThePlayersPosition() {
         val player = north(tee, 40.0)
         val scene = HoleLayout.build(hole, player)
@@ -347,5 +366,249 @@ class MapPlacementAndViewTest {
     fun theMapCantBeDraggedFarOffScreen() {
         val moved = com.justneel.golfrangefinder.shared.scene.MapView().transformed(400.0, 400.0, 1_000_000.0, 0.0, 1.0, 450.0, 1700.0, screenW, screenH)
         assertEquals(screenW * 0.6, moved.panX, 1e-9)
+    }
+}
+
+class DoglegRouteTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+
+    private fun greenAt(center: LatLng) = listOf(
+        east(center, -8.0), east(center, 8.0), east(north(center, 15.0), 8.0), east(north(center, 15.0), -8.0),
+    )
+
+    @Test
+    fun aStraightHoleHasNoRouteAndAStraightLineToTheGreen() {
+        val green = north(tee, 300.0)
+        val hole = Hole(1, listOf(tee, north(tee, 150.0), green), green = greenAt(green))
+
+        val scene = HoleLayout.build(hole, tee)
+
+        assertEquals(null, scene.doglegRoute)
+        kotlin.test.assertNotNull(scene.aim)
+    }
+
+    @Test
+    fun aBigDoglegGetsARouteThroughTheBendWithTheLengthOfEachLeg() {
+        // North 150 m, then 150 m to the east and a little north: the bend is far off the straight line.
+        val bend = north(tee, 150.0)
+        val green = east(north(bend, 40.0), 150.0)
+        val hole = Hole(1, listOf(tee, bend, green), green = greenAt(green))
+
+        val scene = HoleLayout.build(hole, tee)
+
+        val route = kotlin.test.assertNotNull(scene.doglegRoute)
+        assertEquals(3, route.points.size)
+        assertEquals(2, route.legYards.size)
+        assertEquals(com.justneel.golfrangefinder.shared.geo.Geo.distanceYards(tee, bend).toInt().toDouble(), route.legYards[0].toDouble(), 1.0)
+        assertEquals(com.justneel.golfrangefinder.shared.geo.Geo.distanceYards(bend, com.justneel.golfrangefinder.shared.geo.Geo.centroid(greenAt(green))).toInt().toDouble(), route.legYards[1].toDouble(), 2.0)
+        // The route starts at the player and ends at the same spot as the straight line.
+        assertEquals(scene.player, route.points.first())
+        assertEquals(scene.aim, route.points.last())
+    }
+
+    @Test
+    fun aSmallBendDoesNotGetARoute() {
+        // The bend is only about 10 m off the straight line to the green.
+        val green = north(tee, 300.0)
+        val bend = east(north(tee, 150.0), 10.0)
+        val hole = Hole(1, listOf(tee, bend, green), green = greenAt(green))
+
+        assertEquals(null, HoleLayout.build(hole, tee).doglegRoute)
+    }
+
+    @Test
+    fun theStraightLineEndsAtThePinWhenThereIsOne() {
+        val green = north(tee, 300.0)
+        val pin = east(green, 5.0)
+        val hole = Hole(1, listOf(tee, green), green = greenAt(green), pin = pin)
+
+        val scene = HoleLayout.build(hole, tee)
+
+        assertEquals(scene.pin, scene.aim)
+    }
+
+    @Test
+    fun aBendAlreadyPassedIsLeftOutOfTheRoute() {
+        val bend = north(tee, 150.0)
+        val green = east(north(bend, 40.0), 150.0)
+        val hole = Hole(1, listOf(tee, bend, green), green = greenAt(green))
+        // Standing past the bend, the way to the green is straight.
+        val scene = HoleLayout.build(hole, east(north(bend, 10.0), 60.0))
+
+        assertEquals(null, scene.doglegRoute)
+    }
+}
+
+class HoldDirectionNearGreenTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+    private val greenCenter = north(tee, 300.0)
+    private val hole = Hole(
+        1, listOf(tee, greenCenter),
+        green = listOf(east(greenCenter, -8.0), east(greenCenter, 8.0), east(north(greenCenter, 15.0), 8.0), east(north(greenCenter, 15.0), -8.0)),
+    )
+    private val holeBearing = com.justneel.golfrangefinder.shared.geo.Geo.bearingDegrees(tee, com.justneel.golfrangefinder.shared.geo.Geo.centroid(hole.green!!))
+
+    private fun up(player: LatLng, hold: Boolean) = HoleLayout.upBearing(hole, player, holdDirectionNearGreen = hold)
+
+    /** How far apart two bearings are, in degrees, so 359 and 1 are 2 apart. */
+    private fun apart(a: Double, b: Double) = kotlin.math.abs(com.justneel.golfrangefinder.shared.geo.Geo.angleDeltaDegrees(a, b))
+
+    @Test
+    fun farFromTheGreenTheMapFacesTheGreenEitherWay() {
+        val player = east(north(tee, 100.0), 60.0)
+        assertEquals(up(player, hold = false), up(player, hold = true), 1e-9)
+    }
+
+    @Test
+    fun closeToTheGreenAPlayerToTheSideSeesTheHoleTheWayItLies() {
+        val player = east(com.justneel.golfrangefinder.shared.geo.Geo.centroid(hole.green!!), 30.0)
+
+        // Facing the green, west is up. Holding the hole's direction, the tee is at the bottom and north is up.
+        assertEquals(0.0, apart(270.0, up(player, hold = false)), 0.5)
+        assertEquals(0.0, apart(holeBearing, up(player, hold = true)), 0.5)
+    }
+
+    @Test
+    fun theGreenIsToTheSideOfThePlayerOnTheMapWhenTheDirectionIsHeld() {
+        val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.rectangle(200.0, 420.0)
+        val player = east(com.justneel.golfrangefinder.shared.geo.Geo.centroid(hole.green!!), 30.0)
+
+        val facing = HoleLayout.build(hole, player, frame = frame)
+        val holding = HoleLayout.build(hole, player, frame = frame, holdDirectionNearGreen = true)
+
+        assertEquals(facing.player.x, facing.aim!!.x, 1.0)
+        assertTrue(holding.aim!!.x < holding.player.x - 10.0, "the green is to the left of a player standing east of it")
+    }
+
+    @Test
+    fun theMapTurnsBackGraduallyBetweenTheTwoDistances() {
+        val green = com.justneel.golfrangefinder.shared.geo.Geo.centroid(hole.green!!)
+        // The same side of the green, at three distances.
+        fun bearingAt(meters: Double) = up(east(green, meters), hold = true)
+
+        val start = bearingAt(HoleLayout.HOLD_DIRECTION_START_METERS)
+        val middle = bearingAt((HoleLayout.HOLD_DIRECTION_START_METERS + HoleLayout.HOLD_DIRECTION_FULL_METERS) / 2)
+        val full = bearingAt(HoleLayout.HOLD_DIRECTION_FULL_METERS)
+
+        assertEquals(0.0, apart(270.0, start), 0.5)
+        assertEquals(0.0, apart(holeBearing, full), 0.5)
+        // Halfway between 270 (facing the green) and 360 (the hole's direction), going the short way round.
+        assertEquals(0.0, apart(315.0, middle), 1.0)
+    }
+
+    @Test
+    fun anExplicitAimIsNeverOverridden() {
+        val player = east(com.justneel.golfrangefinder.shared.geo.Geo.centroid(hole.green!!), 30.0)
+        val aim = north(player, 100.0)
+        assertEquals(0.0, apart(0.0, HoleLayout.upBearing(hole, player, aimAt = aim, holdDirectionNearGreen = true)), 0.5)
+    }
+}
+
+class UpBearingOverrideTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+    private val green = north(tee, 300.0)
+    private val hole = Hole(1, listOf(tee, green), green = listOf(east(green, -8.0), east(green, 8.0), east(north(green, 15.0), 8.0), east(north(green, 15.0), -8.0)))
+    private val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.rectangle(200.0, 420.0)
+
+    @Test
+    fun theDirectionCanBeSetDirectlyForAMapThatTurns() {
+        val player = north(tee, 100.0)
+
+        val northUp = HoleLayout.build(hole, player, frame = frame, upBearing = 0.0)
+        val eastUp = HoleLayout.build(hole, player, frame = frame, upBearing = 90.0)
+
+        // North is up, and the green, to the north, is straight above the player.
+        assertEquals(northUp.player.x, northUp.aim!!.x, 1.0)
+        assertTrue(northUp.aim!!.y < northUp.player.y)
+        // With east up, north is to the left.
+        assertTrue(eastUp.aim!!.x < eastUp.player.x - 20.0)
+    }
+
+    @Test
+    fun aDirectionEqualToTheUsualOneChangesNothing() {
+        val player = east(north(tee, 100.0), 40.0)
+        val usual = HoleLayout.build(hole, player, frame = frame)
+        val same = HoleLayout.build(hole, player, frame = frame, upBearing = HoleLayout.upBearing(hole, player))
+
+        assertEquals(usual.aim!!.x, same.aim!!.x, 1e-6)
+        assertEquals(usual.aim!!.y, same.aim!!.y, 1e-6)
+    }
+}
+
+class DistanceFromPlayTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+    private fun box(center: LatLng, half: Double) = listOf(
+        east(north(center, -half), -half), east(north(center, -half), half), east(north(center, half), half), east(north(center, half), -half),
+    )
+    private val green = north(tee, 300.0)
+    private val fairway = box(east(north(tee, 150.0), 0.0), 80.0).let { listOf(east(north(tee, 20.0), -20.0), east(north(tee, 20.0), 20.0), east(north(tee, 280.0), 20.0), east(north(tee, 280.0), -20.0)) }
+    private val bunker = box(east(north(tee, 200.0), 60.0), 8.0)
+    private val hole = Hole(1, listOf(tee, green), green = box(green, 10.0), fairways = listOf(fairway), bunkers = listOf(bunker))
+
+    @Test
+    fun theLineOfPlayAndTheInsideOfAFairwayAreZeroAway() {
+        assertEquals(0.0, hole.distanceFromPlayMeters(north(tee, 100.0)), 0.5)
+        assertEquals(0.0, hole.distanceFromPlayMeters(east(north(tee, 100.0), 15.0)), 0.5)
+    }
+
+    @Test
+    fun insideAHazardAwayFromTheLineIsZeroAway() {
+        assertEquals(0.0, hole.distanceFromPlayMeters(east(north(tee, 200.0), 60.0)), 0.5)
+    }
+
+    @Test
+    fun theRoughBesideTheFairwayIsMeasuredFromItsEdge() {
+        // The fairway is 20 m either side of the line, so 45 m out is 25 m from its edge.
+        assertEquals(25.0, hole.distanceFromPlayMeters(east(north(tee, 100.0), 45.0)), 1.0)
+    }
+
+    @Test
+    fun aHoleWithOnlyALineIsMeasuredFromTheLine() {
+        val bare = Hole(1, listOf(tee, green))
+        assertEquals(30.0, bare.distanceFromPlayMeters(east(north(tee, 100.0), 30.0)), 1.0)
+    }
+}
+
+class OffFairwayTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+    private val green = north(tee, 300.0)
+    private val fairway = listOf(east(north(tee, 20.0), -20.0), east(north(tee, 20.0), 20.0), east(north(tee, 280.0), 20.0), east(north(tee, 280.0), -20.0))
+    private val greenRing = listOf(east(green, -8.0), east(green, 8.0), east(north(green, 15.0), 8.0), east(north(green, 15.0), -8.0))
+    private val hole = Hole(1, listOf(tee, green), green = greenRing, fairways = listOf(fairway))
+
+    @Test
+    fun aPlayerOnTheFairwayIsNotOffIt() {
+        assertEquals(false, HoleLayout.build(hole, north(tee, 100.0)).playerOffFairway)
+    }
+
+    @Test
+    fun aPlayerInTheRoughBesideTheFairwayIsOffIt() {
+        assertTrue(HoleLayout.build(hole, east(north(tee, 100.0), 45.0)).playerOffFairway)
+    }
+
+    @Test
+    fun aPlayerOnTheGreenIsNotOffTheFairway() {
+        assertEquals(false, HoleLayout.build(hole, east(green, 2.0)).playerOffFairway)
+    }
+
+    @Test
+    fun aPlayerOnATeeBoxIsNotOffTheFairway() {
+        val box = listOf(east(north(tee, -5.0), -6.0), east(north(tee, -5.0), 6.0), east(north(tee, 5.0), 6.0), east(north(tee, 5.0), -6.0))
+        assertEquals(false, HoleLayout.build(hole.copy(tees = listOf(box)), tee).playerOffFairway)
+    }
+
+    @Test
+    fun aHoleWithNoMappedFairwayNeverCountsAsOffTheFairway() {
+        assertEquals(false, HoleLayout.build(hole.copy(fairways = emptyList()), east(north(tee, 100.0), 45.0)).playerOffFairway)
     }
 }

@@ -90,6 +90,74 @@ class RoundEngineTest {
         assertEquals(2, score.strokes)
     }
 
+    private fun atTheGreen() = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), tee))
+
+    @Test
+    fun savingAHoleStartsTheNextHoleAtOnce() {
+        val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
+
+        assertEquals(HolePhase.Playing, saved.phase)
+        assertEquals(2, saved.currentHole.ref)
+        assertEquals(1, saved.completedHoles.size)
+        assertTrue(saved.shots.isEmpty())
+        assertTrue(saved.pendingSwings.isEmpty())
+        assertNull(saved.greenEntry)
+    }
+
+    @Test
+    fun theNextHoleKeepsThePlayersPosition() {
+        val here = north(tee, 280.0)
+        val saved = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(start(), here)), putts = 2)
+
+        assertEquals(here, saved.position)
+    }
+
+    @Test
+    fun aPlayerFarFromTheTeeOfAHoleThatHasntStartedIsWalkingToIt() {
+        val farAway = north(course.holes[1].tee, 150.0)
+        val saved = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(start(), farAway)), putts = 2)
+
+        assertTrue(RoundEngine.isWalkingToTee(saved))
+    }
+
+    @Test
+    fun aPlayerAtTheTeeIsNotWalkingToIt() {
+        val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
+        val atNextTee = RoundEngine.onPosition(saved, course.holes[1].tee)
+
+        assertEquals(false, RoundEngine.isWalkingToTee(atNextTee))
+        assertEquals(false, RoundEngine.isWalkingToTee(RoundEngine.onPosition(saved, north(course.holes[1].tee, 15.0))))
+        assertTrue(RoundEngine.isWalkingToTee(RoundEngine.onPosition(saved, north(course.holes[1].tee, 30.0))))
+    }
+
+    @Test
+    fun aPlayerWhoHasHitAShotIsNotWalkingToTheTee() {
+        val far = north(tee, 150.0)
+        var s = RoundEngine.onPosition(start(), far)
+        assertTrue(RoundEngine.isWalkingToTee(s))
+
+        s = RoundEngine.onSwingDetected(s, far, 1_000L)
+        assertEquals(false, RoundEngine.isWalkingToTee(s))
+
+        s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
+        assertEquals(false, RoundEngine.isWalkingToTee(s))
+    }
+
+    @Test
+    fun nobodyWalksToATeeWithoutAPositionOrOnTheGreen() {
+        assertEquals(false, RoundEngine.isWalkingToTee(start()))
+        assertEquals(false, RoundEngine.isWalkingToTee(RoundEngine.markOnGreen(RoundEngine.onPosition(start(), north(tee, 150.0)))))
+    }
+
+    @Test
+    fun noSwingStartsAHoleAfterTheLastOne() {
+        val oneHole = RoundEngine.start(Course(1, "Test", listOf(hole(1))), 1, "r1", 0L)
+        val last = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(oneHole, tee)), putts = 2)
+        assertEquals(HolePhase.RoundComplete, last.phase)
+
+        assertEquals(last, RoundEngine.onSwingDetected(last, tee, 1_000L))
+    }
+
     @Test
     fun aManualShotComesBeforeSwingsSetAsideEarlier() {
         val atTheTee = RoundEngine.onPosition(start(), tee)
@@ -208,26 +276,14 @@ class RoundEngineTest {
         s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
         s = RoundEngine.markOnGreen(s)
         s = RoundEngine.finishHole(s, putts = 2)
-        assertEquals(HolePhase.HoleComplete, s.phase)
-        assertEquals(3, s.completedHoles.single().strokes)
-    }
-
-    @Test
-    fun advancingStartsTheNextHoleWithCleanState() {
-        var s = RoundEngine.finishHole(RoundEngine.start(course, 1, "r", 0L), 2)
-        s = RoundEngine.advanceToNextHole(s)
-        assertEquals(2, s.currentHole.ref)
         assertEquals(HolePhase.Playing, s.phase)
-        assertTrue(s.shots.isEmpty())
+        assertEquals(3, s.completedHoles.single().strokes)
     }
 
     @Test
     fun finishingTheLastHoleCompletesTheRound() {
         var s = RoundEngine.start(course, 1, "r", 0L)
-        repeat(3) {
-            s = RoundEngine.finishHole(s, 2)
-            if (s.phase == HolePhase.HoleComplete) s = RoundEngine.advanceToNextHole(s)
-        }
+        repeat(3) { s = RoundEngine.finishHole(s, 2) }
         assertEquals(HolePhase.RoundComplete, s.phase)
         assertEquals(3, s.completedHoles.size)
         assertNotNull(RoundEngine.toRound(s, 10L).finishedAtMs)
@@ -237,9 +293,9 @@ class RoundEngineTest {
     fun puttSuggestionStartsAtTwoAndFollowsTheRoundAverageCappedAtFour() {
         var s = RoundEngine.start(course, 1, "r", 0L)
         assertEquals(2, s.puttSuggestion)
-        s = RoundEngine.advanceToNextHole(RoundEngine.finishHole(s, 6))
+        s = RoundEngine.finishHole(s, 6)
         assertEquals(4, s.puttSuggestion)
-        s = RoundEngine.advanceToNextHole(RoundEngine.finishHole(s, 1))
+        s = RoundEngine.finishHole(s, 1)
         assertEquals(4, s.puttSuggestion) // (6 + 1) / 2 = 3.5, rounds to 4
     }
 }

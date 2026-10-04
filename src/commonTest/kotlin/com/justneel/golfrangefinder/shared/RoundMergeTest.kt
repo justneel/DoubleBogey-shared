@@ -70,9 +70,7 @@ class RoundMergeTest {
     fun aLaterStepOfTheSameHoleWins() {
         val playing = snapshot(phase = HolePhase.Playing, revisionInfo = RevisionInfo(revision = 9))
         val onGreen = snapshot(phase = HolePhase.OnGreen, revisionInfo = RevisionInfo(revision = 1))
-        val scored = snapshot(phase = HolePhase.HoleComplete, revisionInfo = RevisionInfo(revision = 1))
         assertEitherOrder(onGreen, playing, onGreen)
-        assertEitherOrder(scored, onGreen, scored)
     }
 
     @Test
@@ -181,7 +179,7 @@ class RoundMergeTest {
     @Test
     fun endingTheRoundEarlyKeepsScoredHolesAndDropsTheHoleInProgress() {
         val atTheGreen = RoundEngine.markOnGreen(RoundEngine.onPosition(RoundEngine.start(course, 1, "r1", 0L), tee))
-        val scored = RoundEngine.advanceToNextHole(RoundEngine.finishHole(atTheGreen, putts = 2))
+        val scored = RoundEngine.finishHole(atTheGreen, putts = 2)
             .let { RoundEngine.onSwingDetected(it, tee, 500L) }
 
         val ended = RoundEngine.endRound(scored)

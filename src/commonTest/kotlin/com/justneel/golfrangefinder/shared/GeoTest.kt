@@ -38,6 +38,20 @@ class GeoTest {
     }
 
     @Test
+    fun pullTowardLeavesANearPointAlone() {
+        val near = north(origin, 20.0)
+        assertEquals(near, Geo.pullToward(origin, near, 25.0))
+    }
+
+    @Test
+    fun pullTowardBringsAFarPointToTheLimitOnTheSameBearing() {
+        val far = north(origin, 200.0)
+        val pulled = Geo.pullToward(origin, far, 25.0)
+        assertEquals(25.0, Geo.distanceMeters(origin, pulled), 0.1)
+        assertEquals(Geo.bearingDegrees(origin, far), Geo.bearingDegrees(origin, pulled), 0.01)
+    }
+
+    @Test
     fun pointAlongClampsTheFraction() {
         val line = listOf(origin, north(origin, 100.0))
         assertEquals(line.first(), Geo.pointAlong(line, -1.0))

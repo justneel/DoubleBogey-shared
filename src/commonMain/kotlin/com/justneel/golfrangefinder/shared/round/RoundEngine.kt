@@ -4,6 +4,7 @@ import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Course
 import com.justneel.golfrangefinder.shared.model.Hole
+import com.justneel.golfrangefinder.shared.scene.WalkLayout
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
@@ -14,9 +15,6 @@ enum class HolePhase {
 
     /** On the green. The player enters putts. */
     OnGreen,
-
-    /** The hole is scored. The player walks to the next tee. */
-    HoleComplete,
 
     /** Every hole is scored. */
     RoundComplete,
@@ -144,7 +142,9 @@ object RoundEngine {
         return enterGreen(state, here)
     }
 
-    /** Queues a detected swing for confirmation. Swings on the green are ignored, because putts are counted instead. */
+    /**
+     * Queues a detected swing for confirmation. Swings on the green are ignored, because putts are counted instead.
+     */
     fun onSwingDetected(state: RoundState, position: LatLng, timestampMs: Long): RoundState {
         if (state.phase != HolePhase.Playing) return state
         return recomputeDistances(state.copy(pendingSwings = state.pendingSwings + PendingSwing(position, timestampMs)))
@@ -190,11 +190,19 @@ object RoundEngine {
         )
         val completed = state.completedHoles + score
         val last = state.holeIndex >= state.holes.lastIndex
-        return state.copy(
-            completedHoles = completed,
-            pendingSwings = emptyList(),
-            phase = if (last) HolePhase.RoundComplete else HolePhase.HoleComplete,
-        )
+        // The next hole starts as soon as this one is scored. Until the player gets to its tee, [isWalkingToTee] is true.
+        return if (last) {
+            state.copy(completedHoles = completed, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null, phase = HolePhase.RoundComplete)
+        } else {
+            state.copy(
+                completedHoles = completed,
+                holeIndex = state.holeIndex + 1,
+                phase = HolePhase.Playing,
+                shots = emptyList(),
+                pendingSwings = emptyList(),
+                greenEntry = null,
+            )
+        }
     }
 
     /**
@@ -212,17 +220,19 @@ object RoundEngine {
         return endRound(state).copy(discarded = true)
     }
 
-    /** Starts the next hole. */
-    fun advanceToNextHole(state: RoundState): RoundState {
-        if (state.phase != HolePhase.HoleComplete) return state
-        return state.copy(
-            holeIndex = state.holeIndex + 1,
-            phase = HolePhase.Playing,
-            shots = emptyList(),
-            pendingSwings = emptyList(),
-            greenEntry = null,
-        )
+    /**
+     * True when the hole being played hasn't been started: no shot yet, and the player is farther than
+     * [ARRIVE_AT_TEE_METERS] from its tee. The apps then show the way to the tee. It's about where the player is, so it
+     * isn't saved with the round, and a device that has seen the player at the tee ignores it for the rest of the hole.
+     */
+    fun isWalkingToTee(state: RoundState): Boolean {
+        val position = state.position ?: return false
+        if (state.phase != HolePhase.Playing || state.shots.isNotEmpty() || state.pendingSwings.isNotEmpty()) return false
+        return Geo.distanceMeters(position, WalkLayout.teePoint(state.currentHole, position)) > ARRIVE_AT_TEE_METERS
     }
+
+    /** How close to the tee, in meters, counts as being at it. */
+    const val ARRIVE_AT_TEE_METERS = 20.0
 
     fun toRound(state: RoundState, finishedAtMs: Long?): Round = Round(
         id = state.roundId,

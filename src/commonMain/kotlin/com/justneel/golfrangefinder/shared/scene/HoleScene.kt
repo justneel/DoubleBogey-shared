@@ -91,6 +91,13 @@ data class SceneFrame(
     }
 }
 
+/**
+ * The way around a dogleg: from the player through each bend that is still ahead to the green, with the length of each
+ * leg in yards. [points] starts at the player and ends at the same spot as [HoleScene.aim], so there is one more point
+ * than there are legs.
+ */
+data class DoglegRoute(val points: List<ScreenPoint>, val legYards: List<Int>)
+
 /** Everything a hole map needs to draw one hole from the player's position, already rotated and scaled to a [width] by [height] area. */
 data class HoleScene(
     val width: Double,
@@ -108,10 +115,22 @@ data class HoleScene(
     /** Radius of the GPS uncertainty circle around the player, in screen units. */
     val accuracyRadius: Double,
     val placement: ScenePlacement,
+    /** Where a straight line from the player ends: the pin, or the middle of the green, or the end of the line of play. */
+    val aim: ScreenPoint? = null,
+    /** The way around the hole's bends, when it bends enough that the straight line to the green isn't the way to play it. Otherwise null. */
+    val doglegRoute: DoglegRoute? = null,
+    /**
+     * True when the player is on the hole but off the fairway: the fairways are mapped and the player isn't on one, or the
+     * green, or a tee box. The map then lights up more ground around the player and toward the green.
+     */
+    val playerOffFairway: Boolean = false,
 )
 
 object HoleLayout {
     private const val MAX_SCALE = 3.5
+
+    /** A dogleg has to take the route at least this far from the straight line to the green to get a route of its own. */
+    const val DOGLEG_ROUTE_MIN_METERS = 20.0
 
     /** A hazard this close to the green is a greenside hazard. */
     const val NEAR_GREEN_METERS = 12.0
@@ -123,20 +142,41 @@ object HoleLayout {
     private const val MIN_ACCURACY_RADIUS = 6.0
     private const val MAX_ACCURACY_RADIUS = 30.0
 
+    /** Within this distance of the green, a map that holds the hole's direction starts to turn back to it. */
+    const val HOLD_DIRECTION_START_METERS = 80.0
+
+    /** Within this distance of the green, a map that holds the hole's direction is fully back to it. */
+    const val HOLD_DIRECTION_FULL_METERS = 40.0
+
     /**
-     * The point that is straight up on the map for a player at [player]: the first dogleg ahead, or the green if there
-     * is none. Screen directions on the map can be turned into compass directions with it.
+     * The compass bearing that is straight up on the map for a player at [player]: toward the first dogleg ahead, or the
+     * green if there is none, or toward [aimAt] when it's given. Screen directions on the map can be turned into compass
+     * directions with it.
+     *
+     * With [holdDirectionNearGreen], the map stops turning toward the green as the player nears it. From
+     * [HOLD_DIRECTION_START_METERS] to [HOLD_DIRECTION_FULL_METERS] it turns gradually back to the hole's own
+     * direction, with the tee at the bottom and the green at the top, so a player who comes at the green from the side
+     * still sees the hole the way it lies.
      */
-    fun aimPoint(hole: Hole, player: LatLng): LatLng {
+    fun upBearing(hole: Hole, player: LatLng, aimAt: LatLng? = null, holdDirectionNearGreen: Boolean = false): Double {
         val remaining = remainingLine(hole, player)
-        return hole.doglegs().firstOrNull { it in remaining } ?: hole.green?.let { Geo.centroid(it) } ?: hole.line.last()
+        val greenCenter = hole.green?.let { Geo.centroid(it) } ?: hole.line.last()
+        val aim = aimAt ?: hole.doglegs().firstOrNull { it in remaining } ?: greenCenter
+        val holeBearing = Geo.bearingDegrees(hole.tee, greenCenter)
+        val towardAim = if (Geo.distanceMeters(player, aim) > 0.01) Geo.bearingDegrees(player, aim) else holeBearing
+        if (aimAt != null || !holdDirectionNearGreen) return towardAim
+        val toGreen = Geo.distanceMeters(player, greenCenter)
+        val held = ((HOLD_DIRECTION_START_METERS - toGreen) / (HOLD_DIRECTION_START_METERS - HOLD_DIRECTION_FULL_METERS)).coerceIn(0.0, 1.0)
+        return towardAim + Geo.angleDeltaDegrees(towardAim, holeBearing) * held
     }
 
     /**
      * Lays out [hole] for a player at [player].
      *
      * The map is rotated so that the next target points up. The target is the first dogleg ahead,
-     * or the green if there is none. Pass [aimAt] to override it. The map fits inside [frame], with room for the points in
+     * or the green if there is none. Pass [aimAt] to override it, or [holdDirectionNearGreen] to stop the map turning
+     * toward the green once the player is close to it (see [upBearing]). Pass [upBearing] to set the direction directly,
+     * for a map that turns smoothly from one direction to another. The map fits inside [frame], with room for the points in
      * [alsoShow], such as shots hit from behind the player.
      */
     fun build(
@@ -146,6 +186,8 @@ object HoleLayout {
         aimAt: LatLng? = null,
         accuracyMeters: Double? = null,
         alsoShow: List<LatLng> = emptyList(),
+        holdDirectionNearGreen: Boolean = false,
+        upBearing: Double? = null,
     ): HoleScene {
         val remaining = remainingLine(hole, player)
         val doglegPoints = hole.doglegs().filter { it in remaining }
@@ -153,10 +195,10 @@ object HoleLayout {
         val greenCenter = green?.let { Geo.centroid(it) } ?: hole.line.last()
         val aim = aimAt ?: doglegPoints.firstOrNull() ?: greenCenter
 
-        val toAim = Geo.toLocal(player, aim)
-        val aimLength = hypot(toAim.x, toAim.y).takeIf { it > 0.0 } ?: 1.0
-        val ux = toAim.x / aimLength
-        val uy = toAim.y / aimLength
+        // The direction that is up on the map, as east and north components.
+        val upRadians = Math.toRadians(upBearing ?: upBearing(hole, player, aimAt, holdDirectionNearGreen))
+        val ux = kotlin.math.sin(upRadians)
+        val uy = kotlin.math.cos(upRadians)
 
         /** Rotated frame: x is right of the aim direction and y is forward, in meters. */
         fun rotate(p: LatLng): LocalPoint {
@@ -202,6 +244,20 @@ object HoleLayout {
 
         val greenDistances = green?.let { GreenGeometry.distances(player, it, hole.pin) }
 
+        // The straight line from the player ends at the pin, or at the middle of the green. A dogleg that bends well away
+        // from that line gets a second route through its bends.
+        val aimSpot = hole.pin ?: greenCenter
+        val bendsAhead = doglegPoints.filter { Geo.distanceToPolylineMeters(it, listOf(player, aimSpot)) >= DOGLEG_ROUTE_MIN_METERS }
+        val doglegRoute = if (bendsAhead.isEmpty()) {
+            null
+        } else {
+            val route = listOf(player) + doglegPoints + aimSpot
+            DoglegRoute(
+                points = route.map(::toScreen),
+                legYards = route.zipWithNext().map { (a, b) -> Geo.distanceYards(a, b).roundToInt() },
+            )
+        }
+
         fun marker(ring: List<LatLng>): HazardMarker {
             val front = Geo.metersToYards(ring.minOf { Geo.distanceMeters(player, it) }).roundToInt()
             val carry = Geo.metersToYards(ring.maxOf { Geo.distanceMeters(player, it) }).roundToInt()
@@ -234,6 +290,10 @@ object HoleLayout {
             greenDistances = greenDistances,
             accuracyRadius = ((accuracyMeters ?: DEFAULT_ACCURACY_M) * scale).coerceIn(MIN_ACCURACY_RADIUS, MAX_ACCURACY_RADIUS),
             placement = placement,
+            aim = toScreen(aimSpot),
+            doglegRoute = doglegRoute,
+            playerOffFairway = hole.fairways.isNotEmpty() &&
+                (hole.fairways + hole.tees + listOfNotNull(green)).none { it.size >= 3 && Geo.contains(it, player) },
         )
     }
 

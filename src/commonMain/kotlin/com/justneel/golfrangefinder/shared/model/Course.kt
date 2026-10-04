@@ -71,6 +71,19 @@ data class Hole(
     val tees: List<List<LatLng>> = emptyList(),
 ) {
     /**
+     * How far [p] is from the part of the course this hole uses: zero on the line of play or inside the fairway, green,
+     * a bunker, water, or a tee box, and otherwise the distance to the nearest of them, in meters.
+     */
+    fun distanceFromPlayMeters(p: LatLng): Double {
+        val outlines = fairways + bunkers + water + tees + listOfNotNull(green)
+        val outlineDistance = outlines.filter { it.size >= 3 }.minOfOrNull { ring ->
+            if (Geo.contains(ring, p)) 0.0 else Geo.distanceToPolylineMeters(p, ring + ring.first())
+        }
+        val lineDistance = Geo.distanceToPolylineMeters(p, line)
+        return minOf(lineDistance, outlineDistance ?: Double.MAX_VALUE)
+    }
+
+    /**
      * A par guessed from the length, using the usual guideline: up to 250 yards is a par 3, up to 470 a par 4,
      * and longer a par 5. It's only a guess, because par also depends on the course.
      */

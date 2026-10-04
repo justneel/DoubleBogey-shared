@@ -135,6 +135,13 @@ object Geo {
         )
     }
 
+    /**
+     * [to], or, when it's farther than [maxMeters] from [from], the point [maxMeters] from [from] on the way to it.
+     * Use it to keep a faraway point from stretching what a map has to fit.
+     */
+    fun pullToward(from: LatLng, to: LatLng, maxMeters: Double): LatLng =
+        if (distanceMeters(from, to) <= maxMeters) to else destination(from, bearingDegrees(from, to), maxMeters)
+
     /** The point [fraction] of the way along [line], measured by distance: 0 is the first point and 1 is the last. */
     fun pointAlong(line: List<LatLng>, fraction: Double): LatLng {
         require(line.isNotEmpty()) { "A line needs at least one point." }
