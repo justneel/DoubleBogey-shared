@@ -13,6 +13,9 @@ import com.justneel.golfrangefinder.shared.round.Device
 object SyncPaths {
     const val COURSES_PREFIX = "/courses"
     const val BAG = "/bag"
+
+    /** The phone settings the watch follows, as `WatchSettings` JSON. */
+    const val SETTINGS = "/settings"
     const val IMAGERY_PREFIX = "/imagery"
 
     /** The start of the path of every round copy. */
@@ -34,7 +37,12 @@ object SyncPaths {
      */
     const val DEBUG_PREFIX = "/debug/"
     const val DEBUG_POSITION = "/debug/position"
-    const val DEBUG_SWING = "/debug/swing"
+
+    /**
+     * The capability the watch app declares in `wear/src/main/res/values/wear.xml`. A phone that finds a reachable node
+     * with it knows the watch is connected and has the app, which a paired watch alone doesn't say.
+     */
+    const val WATCH_APP_CAPABILITY = "golf_rangefinder_watch"
 
     /** The key of the asset that holds a JSON payload. */
     const val PAYLOAD_KEY = "json"
@@ -68,6 +76,7 @@ object SyncPaths {
         return courseId to holeRef
     }
     fun isBag(path: String) = path == BAG
+    fun isSettings(path: String) = path == SETTINGS
     fun isRoundCopy(path: String) = roundCopyId(path) != null && roundCopyDevice(path) != null
 
     /** The round ID in a round copy's path, or null if the path isn't one. */

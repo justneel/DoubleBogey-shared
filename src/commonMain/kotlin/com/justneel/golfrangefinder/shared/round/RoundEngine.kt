@@ -43,6 +43,8 @@ data class RoundState(
     val teeId: String? = null,
     /** Says which change this state is. Used to decide which copy of a round wins when two devices disagree. */
     val revisionInfo: RevisionInfo = RevisionInfo(),
+    /** True when the player ended the round without saving it. Each device then drops the round instead of adding it to its history. */
+    val discarded: Boolean = false,
 ) {
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
@@ -70,6 +72,7 @@ data class RoundSnapshot(
     val startedAtMs: Long,
     val revisionInfo: RevisionInfo = RevisionInfo(),
     val teeId: String? = null,
+    val discarded: Boolean = false,
 )
 
 /**
@@ -90,6 +93,7 @@ object RoundEngine {
         startedAtMs = state.startedAtMs,
         revisionInfo = state.revisionInfo,
         teeId = state.teeId,
+        discarded = state.discarded,
     )
 
     /** Rebuilds a round from a snapshot. Returns null if the snapshot doesn't fit the course. */
@@ -111,6 +115,7 @@ object RoundEngine {
             startedAtMs = snapshot.startedAtMs,
             teeId = snapshot.teeId,
             revisionInfo = snapshot.revisionInfo,
+            discarded = snapshot.discarded,
         )
     }
 
@@ -145,10 +150,15 @@ object RoundEngine {
         return recomputeDistances(state.copy(pendingSwings = state.pendingSwings + PendingSwing(position, timestampMs)))
     }
 
-    /** Queues a swing the watch missed, at the player's current position. */
+    /**
+     * Adds a swing the watch missed, at the player's current position. It goes to the front of the queue, because the
+     * player added it to confirm it now. Swings that were set aside earlier wait behind it, so the club suggestion
+     * is for where the player is standing, not for an old swing from somewhere else on the hole.
+     */
     fun addManualShot(state: RoundState, timestampMs: Long): RoundState {
+        if (state.phase != HolePhase.Playing) return state
         val here = state.position ?: return state
-        return onSwingDetected(state, here, timestampMs)
+        return recomputeDistances(state.copy(pendingSwings = listOf(PendingSwing(here, timestampMs)) + state.pendingSwings))
     }
 
     /** Confirms the oldest pending swing as a shot. */
@@ -170,9 +180,14 @@ object RoundEngine {
         recomputeDistances(state.copy(pendingSwings = state.pendingSwings.drop(1)))
 
     /** Scores the hole with [putts] putts. */
-    fun finishHole(state: RoundState, putts: Int): RoundState {
+    fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int = 0): RoundState {
         if (state.phase != HolePhase.Playing && state.phase != HolePhase.OnGreen) return state
-        val score = HoleScore(state.currentHole.ref, state.shots, putts.coerceAtLeast(0), par = state.currentHole.effectivePar)
+        // The count of shots to the green can't go below zero, however many strokes are taken off.
+        val adjustment = strokeAdjustment.coerceAtLeast(-state.shots.size)
+        val score = HoleScore(
+            state.currentHole.ref, state.shots, putts.coerceAtLeast(0),
+            par = state.currentHole.effectivePar, strokeAdjustment = adjustment,
+        )
         val completed = state.completedHoles + score
         val last = state.holeIndex >= state.holes.lastIndex
         return state.copy(
@@ -189,6 +204,12 @@ object RoundEngine {
     fun endRound(state: RoundState): RoundState {
         if (state.phase == HolePhase.RoundComplete) return state
         return state.copy(pendingSwings = emptyList(), phase = HolePhase.RoundComplete)
+    }
+
+    /** Ends the round and marks it to be dropped rather than saved. A round that is already over stays as it is. */
+    fun discardRound(state: RoundState): RoundState {
+        if (state.phase == HolePhase.RoundComplete) return state
+        return endRound(state).copy(discarded = true)
     }
 
     /** Starts the next hole. */

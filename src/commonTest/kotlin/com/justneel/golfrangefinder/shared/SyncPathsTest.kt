@@ -2,6 +2,7 @@ package com.justneel.golfrangefinder.shared
 
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.round.Device
+import com.justneel.golfrangefinder.shared.settings.WatchSettings
 import com.justneel.golfrangefinder.shared.sync.SyncPaths
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +16,14 @@ class SyncPathsTest {
         assertTrue(SyncPaths.isBag(SyncPaths.BAG))
         assertFalse(SyncPaths.isCourse(SyncPaths.BAG))
         assertFalse(SyncPaths.isRoundCopy(SyncPaths.course(1L)))
+    }
+
+    @Test
+    fun watchSettingsSurviveJson() {
+        assertEquals(WatchSettings(rateHits = false), WatchSettings.fromJson(WatchSettings(rateHits = false).toJson()))
+        assertEquals(WatchSettings(), WatchSettings.fromJson("{}"))
+        assertEquals(null, WatchSettings.fromJson("not json"))
+        assertTrue(SyncPaths.isSettings(SyncPaths.SETTINGS))
     }
 
     @Test

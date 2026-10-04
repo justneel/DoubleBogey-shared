@@ -255,3 +255,97 @@ class WalkLayoutTest {
         assertEquals(null, com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next, player).turnDegrees)
     }
 }
+
+class MapPlacementAndViewTest {
+    private val tee = LatLng(37.98, -122.06)
+    private fun north(p: LatLng, meters: Double) = LatLng(p.lat + meters / 111_195.0, p.lon)
+    private fun east(p: LatLng, meters: Double) = LatLng(p.lat, p.lon + meters / (111_195.0 * kotlin.math.cos(Math.toRadians(p.lat))))
+    private val green = north(tee, 300.0)
+    private val hole = Hole(
+        1, listOf(tee, north(tee, 150.0), east(north(tee, 200.0), 60.0), east(green, 60.0)),
+        green = listOf(east(green, 55.0), east(green, 65.0), east(north(green, 15.0), 65.0), east(north(green, 15.0), 55.0)),
+    )
+
+    @Test
+    fun aPointOnTheMapBecomesTheSamePositionAgain() {
+        val player = north(tee, 40.0)
+        val scene = HoleLayout.build(hole, player, frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.rectangle(200.0, 420.0))
+        listOf(tee, east(north(tee, 90.0), 12.0), green, east(north(tee, 220.0), -30.0)).forEach { p ->
+            val back = scene.placement.toLatLng(scene.placement.toScreen(p))
+            assertEquals(0.0, com.justneel.golfrangefinder.shared.geo.Geo.distanceMeters(p, back), 0.05)
+        }
+    }
+
+    @Test
+    fun theMapMakesRoomForPointsBehindThePlayer() {
+        val player = north(tee, 100.0)
+        val behind = tee
+        val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.rectangle(200.0, 420.0)
+
+        val without = HoleLayout.build(hole, player, frame = frame)
+        val with = HoleLayout.build(hole, player, frame = frame, alsoShow = listOf(behind))
+
+        // Without it, the point falls off the bottom of the map. With it, the point is inside the frame.
+        val a = without.placement.toScreen(behind).y
+        val b = with.placement.toScreen(behind).y
+        assertTrue(a > frame.mapBottom, "without: $a, frame bottom ${frame.mapBottom}")
+        assertTrue(b <= frame.mapBottom + 0.5, "with: $b, frame bottom ${frame.mapBottom}")
+    }
+
+    @Test
+    fun thePlayersOwnSpotOnTheMapIsThePlayersPosition() {
+        val player = north(tee, 40.0)
+        val scene = HoleLayout.build(hole, player)
+        val back = scene.placement.toLatLng(scene.player)
+        assertEquals(0.0, com.justneel.golfrangefinder.shared.geo.Geo.distanceMeters(player, back), 0.05)
+    }
+
+    private val screenW = 1000.0
+    private val screenH = 2000.0
+
+    @Test
+    fun pinchingZoomsAndStopsAtTheLimits() {
+        val view = com.justneel.golfrangefinder.shared.scene.MapView()
+        val zoomedIn = view.transformed(500.0, 1000.0, 0.0, 0.0, 2.0, 500.0, 1000.0, screenW, screenH)
+        assertEquals(2.0, zoomedIn.zoom, 1e-9)
+        assertEquals(com.justneel.golfrangefinder.shared.scene.MapView.MAX_ZOOM, view.transformed(500.0, 1000.0, 0.0, 0.0, 100.0, 500.0, 1000.0, screenW, screenH).zoom, 1e-9)
+        assertEquals(com.justneel.golfrangefinder.shared.scene.MapView.MIN_ZOOM, view.transformed(500.0, 1000.0, 0.0, 0.0, 0.001, 500.0, 1000.0, screenW, screenH).zoom, 1e-9)
+    }
+
+    @Test
+    fun theMapUnderTheFingersStaysThereWhileZooming() {
+        // A point of the unzoomed map under the fingers at (800, 300).
+        val view = com.justneel.golfrangefinder.shared.scene.MapView()
+        val zoomed = view.transformed(800.0, 300.0, 0.0, 0.0, 3.0, 450.0, 1700.0, screenW, screenH)
+        // The same map point, after zooming: anchor + (point - anchor) * zoom + pan.
+        val x = 450.0 + (800.0 - 450.0) * zoomed.zoom + zoomed.panX
+        val y = 1700.0 + (300.0 - 1700.0) * zoomed.zoom + zoomed.panY
+        assertEquals(800.0, x, 1e-6)
+        assertEquals(300.0, y, 1e-6)
+    }
+
+    @Test
+    fun theAnchorStaysPutWhileZooming() {
+        // The player's spot, at the bottom of the screen, doesn't move however far the map is zoomed.
+        val view = com.justneel.golfrangefinder.shared.scene.MapView()
+        val zoomed = view.transformed(300.0, 300.0, 0.0, 0.0, 1.0, 450.0, 1700.0, screenW, screenH)
+            .transformed(450.0, 1700.0, 0.0, 0.0, 4.0, 450.0, 1700.0, screenW, screenH)
+        assertEquals(450.0 + (450.0 - 450.0) * zoomed.zoom + zoomed.panX, 450.0 + zoomed.panX, 1e-9)
+        assertEquals(0.0, zoomed.panX, 1e-6)
+        assertEquals(0.0, zoomed.panY, 1e-6)
+    }
+
+    @Test
+    fun draggingMovesTheMapWithTheFingers() {
+        val moved = com.justneel.golfrangefinder.shared.scene.MapView().transformed(400.0, 400.0, 30.0, -20.0, 1.0, 450.0, 1700.0, screenW, screenH)
+        assertEquals(30.0, moved.panX, 1e-9)
+        assertEquals(-20.0, moved.panY, 1e-9)
+        assertEquals(1.0, moved.zoom, 1e-9)
+    }
+
+    @Test
+    fun theMapCantBeDraggedFarOffScreen() {
+        val moved = com.justneel.golfrangefinder.shared.scene.MapView().transformed(400.0, 400.0, 1_000_000.0, 0.0, 1.0, 450.0, 1700.0, screenW, screenH)
+        assertEquals(screenW * 0.6, moved.panX, 1e-9)
+    }
+}

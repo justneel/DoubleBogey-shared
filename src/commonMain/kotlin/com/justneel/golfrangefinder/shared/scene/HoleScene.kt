@@ -54,6 +54,13 @@ class ScenePlacement internal constructor(
         val forward = local.x * forwardX + local.y * forwardY
         return ScreenPoint(centerX + (right - midX) * unitsPerMeter, top + (maxY - forward) * unitsPerMeter)
     }
+
+    /** The position on the course at a point of the scene. It undoes [toScreen], so a tap on the map can become a position. */
+    fun toLatLng(point: ScreenPoint): LatLng {
+        val right = (point.x - centerX) / unitsPerMeter + midX
+        val forward = maxY - (point.y - top) / unitsPerMeter
+        return Geo.fromLocal(player, LocalPoint(x = right * forwardY + forward * forwardX, y = forward * forwardY - right * forwardX))
+    }
 }
 
 /**
@@ -71,6 +78,9 @@ data class SceneFrame(
     companion object {
         /** The round watch screen: a 200-unit square, with room for text at the top and bottom. */
         val Watch = SceneFrame(width = 200.0, height = 200.0, mapLeft = 16.0, mapTop = 46.0, mapRight = 184.0, mapBottom = 176.0)
+
+        /** The watch's walk to the next tee: a 200-unit square, with more room for text than [Watch]. */
+        val WatchWalk = SceneFrame(width = 200.0, height = 200.0, mapLeft = 24.0, mapTop = 52.0, mapRight = 176.0, mapBottom = 168.0)
 
         /**
          * A rectangular screen with the map filling all of it except a [margin] around the edge. Keep [width] at 200
@@ -114,10 +124,20 @@ object HoleLayout {
     private const val MAX_ACCURACY_RADIUS = 30.0
 
     /**
+     * The point that is straight up on the map for a player at [player]: the first dogleg ahead, or the green if there
+     * is none. Screen directions on the map can be turned into compass directions with it.
+     */
+    fun aimPoint(hole: Hole, player: LatLng): LatLng {
+        val remaining = remainingLine(hole, player)
+        return hole.doglegs().firstOrNull { it in remaining } ?: hole.green?.let { Geo.centroid(it) } ?: hole.line.last()
+    }
+
+    /**
      * Lays out [hole] for a player at [player].
      *
      * The map is rotated so that the next target points up. The target is the first dogleg ahead,
-     * or the green if there is none. Pass [aimAt] to override it. The map fits inside [frame].
+     * or the green if there is none. Pass [aimAt] to override it. The map fits inside [frame], with room for the points in
+     * [alsoShow], such as shots hit from behind the player.
      */
     fun build(
         hole: Hole,
@@ -125,6 +145,7 @@ object HoleLayout {
         frame: SceneFrame = SceneFrame.Watch,
         aimAt: LatLng? = null,
         accuracyMeters: Double? = null,
+        alsoShow: List<LatLng> = emptyList(),
     ): HoleScene {
         val remaining = remainingLine(hole, player)
         val doglegPoints = hole.doglegs().filter { it in remaining }
@@ -153,6 +174,7 @@ object HoleLayout {
             add(LocalPoint(0.0, 0.0))
             green?.forEach { add(rotate(it)) }
             remaining.forEach { add(rotate(it)) }
+            alsoShow.forEach { add(rotate(it)) }
             hazardsAhead.forEach { (ring, _) -> ring.forEach { add(rotate(it)) } }
         }
         val minX = fitPoints.minOf { it.x }

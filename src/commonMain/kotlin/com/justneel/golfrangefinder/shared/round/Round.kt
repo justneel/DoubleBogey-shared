@@ -44,8 +44,13 @@ data class HoleScore(
     val putts: Int,
     /** The hole's par when it was played, so a score can be read against par without the course. Null if it wasn't known. */
     val par: Int? = null,
+    /**
+     * Strokes the player added or took off the count of shots to the green, for shots that weren't recorded or were
+     * recorded by mistake. They're part of the score, but there is no [Shot] for them.
+     */
+    val strokeAdjustment: Int = 0,
 ) {
-    val strokes: Int get() = shots.size + putts
+    val strokes: Int get() = shots.size + strokeAdjustment + putts
 }
 
 @Serializable

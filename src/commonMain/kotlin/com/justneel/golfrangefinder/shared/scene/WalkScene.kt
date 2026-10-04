@@ -11,7 +11,8 @@ import kotlin.math.roundToInt
 
 /** The map shown while the player walks to the next tee. */
 data class WalkScene(
-    val size: Double,
+    val width: Double,
+    val height: Double,
     val player: ScreenPoint,
     /** The spot to walk to: the middle of the nearest tee box, or the start of the hole line if tee boxes aren't mapped. */
     val tee: ScreenPoint,
@@ -33,10 +34,6 @@ object WalkLayout {
     /** How far along the next hole the map shows. */
     private const val HOLE_PREVIEW_METERS = 45.0
 
-    private const val MAP_LEFT = 24.0
-    private const val MAP_RIGHT = 176.0
-    private const val MAP_TOP = 52.0
-    private const val MAP_BOTTOM = 168.0
     private const val MAX_SCALE = 3.0
     private const val DEFAULT_ACCURACY_M = 4.0
     private const val MIN_ACCURACY_RADIUS = 6.0
@@ -47,17 +44,16 @@ object WalkLayout {
      *
      * With a compass [headingDegrees] (clockwise from true north), the map is rotated so the direction the
      * player faces points up, like a navigation app. Without one, it's rotated so the tee is straight ahead.
+     * The map fits inside [frame].
      */
     fun build(
         next: Hole,
         player: LatLng,
         accuracyMeters: Double? = null,
         headingDegrees: Double? = null,
-        size: Double = 200.0,
+        frame: SceneFrame = SceneFrame.WatchWalk,
     ): WalkScene {
-        // The tee box nearest the player. With none mapped, the start of the hole line stands in.
-        val nearestBox = next.tees.minByOrNull { Geo.distanceMeters(player, Geo.centroid(it)) }
-        val teePoint = nearestBox?.let { Geo.centroid(it) } ?: next.tee
+        val teePoint = teePoint(next, player)
         val preview = holePreview(next)
 
         val toTee = Geo.toLocal(player, teePoint)
@@ -82,20 +78,21 @@ object WalkLayout {
         val maxY = rotated.maxOf { it.y }
         val w = max(maxX - minX, 1.0)
         val h = max(maxY - minY, 1.0)
-        val scale = min(min((MAP_RIGHT - MAP_LEFT) / w, (MAP_BOTTOM - MAP_TOP) / h), MAX_SCALE)
+        val scale = min(min((frame.mapRight - frame.mapLeft) / w, (frame.mapBottom - frame.mapTop) / h), MAX_SCALE)
         val placement = ScenePlacement(
             player = player,
             forwardX = ux,
             forwardY = uy,
             unitsPerMeter = scale,
-            centerX = (MAP_LEFT + MAP_RIGHT) / 2,
+            centerX = (frame.mapLeft + frame.mapRight) / 2,
             midX = (minX + maxX) / 2,
-            top = MAP_TOP + ((MAP_BOTTOM - MAP_TOP) - h * scale) / 2,
+            top = frame.mapTop + ((frame.mapBottom - frame.mapTop) - h * scale) / 2,
             maxY = maxY,
         )
 
         return WalkScene(
-            size = size,
+            width = frame.width,
+            height = frame.height,
             player = placement.toScreen(player),
             tee = placement.toScreen(teePoint),
             teeBoxes = next.tees.map { ring -> ring.map(placement::toScreen) },
@@ -105,6 +102,12 @@ object WalkLayout {
             accuracyRadius = ((accuracyMeters ?: DEFAULT_ACCURACY_M) * scale).coerceIn(MIN_ACCURACY_RADIUS, MAX_ACCURACY_RADIUS),
             placement = placement,
         )
+    }
+
+    /** The spot to walk to: the middle of the tee box nearest [player], or the start of the hole line if tee boxes aren't mapped. */
+    fun teePoint(next: Hole, player: LatLng): LatLng {
+        val nearestBox = next.tees.minByOrNull { Geo.distanceMeters(player, Geo.centroid(it)) }
+        return nearestBox?.let { Geo.centroid(it) } ?: next.tee
     }
 
     /** The line of the next hole from the tee to [HOLE_PREVIEW_METERS] along it. */

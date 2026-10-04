@@ -48,6 +48,68 @@ class RoundEngineTest {
     )
 
     @Test
+    fun discardingEndsTheRoundAndMarksItDiscarded() {
+        val discarded = RoundEngine.discardRound(start())
+
+        assertEquals(HolePhase.RoundComplete, discarded.phase)
+        assertTrue(discarded.discarded)
+        assertTrue(RoundEngine.snapshot(discarded).discarded)
+        assertTrue(RoundEngine.restore(course, RoundEngine.snapshot(discarded))!!.discarded)
+    }
+
+    @Test
+    fun endingNormallyDoesNotMarkTheRoundDiscarded() {
+        assertEquals(false, RoundEngine.endRound(start()).discarded)
+    }
+
+    @Test
+    fun aRoundThatIsAlreadyOverCantBeDiscarded() {
+        val ended = RoundEngine.endRound(start())
+        assertEquals(ended, RoundEngine.discardRound(ended))
+    }
+
+    @Test
+    fun strokesAddedToTheCountOfShotsAreScored() {
+        val onGreen = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), tee))
+
+        val finished = RoundEngine.finishHole(onGreen, putts = 2, strokeAdjustment = 3)
+
+        val score = finished.completedHoles.single()
+        assertEquals(3, score.strokeAdjustment)
+        assertEquals(0, score.shots.size)
+        assertEquals(5, score.strokes)
+    }
+
+    @Test
+    fun strokesCantTakeTheShotsBelowZero() {
+        val onGreen = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), tee))
+
+        val score = RoundEngine.finishHole(onGreen, putts = 2, strokeAdjustment = -4).completedHoles.single()
+
+        assertEquals(0, score.strokeAdjustment)
+        assertEquals(2, score.strokes)
+    }
+
+    @Test
+    fun aManualShotComesBeforeSwingsSetAsideEarlier() {
+        val atTheTee = RoundEngine.onPosition(start(), tee)
+        val withOldSwing = RoundEngine.onSwingDetected(atTheTee, north(tee, 250.0), 2_000L)
+        val standingBack = RoundEngine.onPosition(withOldSwing, tee)
+
+        val added = RoundEngine.addManualShot(standingBack, 4_000L)
+
+        assertEquals(listOf(4_000L, 2_000L), added.pendingSwings.map { it.timestampMs })
+        assertEquals(tee, added.pendingSwings.first().position)
+        // Confirming takes the shot just added.
+        assertEquals(tee, RoundEngine.confirmShot(added, "driver", ShotRating.Good).shots.single().from)
+    }
+
+    @Test
+    fun aManualShotNeedsAPositionAndAHoleInPlay() {
+        assertEquals(emptyList(), RoundEngine.addManualShot(start(), 1_000L).pendingSwings)
+    }
+
+    @Test
     fun aRoundFromAForwardTeeScoresAgainstThatTeesPar() {
         val withCard = course.withScorecard(card)
         var s = RoundEngine.start(withCard, 2, "r1", 0L, teeId = "red")
