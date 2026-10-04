@@ -63,4 +63,9 @@ class SyncPathsTest {
         assertEquals(null, SyncPaths.roundCopyId("/courses/1"))
         assertEquals(null, SyncPaths.roundCopyDevice("/round/abc/tablet"))
     }
+
+    @Test
+    fun theLinkThatOpensTheWatchAppNamesTheRound() {
+        assertEquals("golfrangefinder://round/3f2a-91", SyncPaths.launchLink("3f2a-91"))
+    }
 }

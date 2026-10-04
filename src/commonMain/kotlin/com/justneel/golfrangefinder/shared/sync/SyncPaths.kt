@@ -17,6 +17,15 @@ object SyncPaths {
     /** The start of the path of every round copy. */
     const val ROUND_COPIES_PREFIX = "/round/"
 
+    /**
+     * The link the phone sends to open the watch app on a round. The watch's manifest has an intent filter for this
+     * scheme and host, so change them in both places.
+     */
+    const val LAUNCH_SCHEME = "golfrangefinder"
+    const val LAUNCH_HOST = "round"
+
+    fun launchLink(roundId: String) = "$LAUNCH_SCHEME://$LAUNCH_HOST/$roundId"
+
     /** The key of the asset that holds a JSON payload. */
     const val PAYLOAD_KEY = "json"
 
