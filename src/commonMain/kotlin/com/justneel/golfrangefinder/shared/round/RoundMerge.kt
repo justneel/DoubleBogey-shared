@@ -65,6 +65,18 @@ object RoundMerge {
             ),
         )
 
+    /**
+     * Returns [after], marked as a new change by [editedBy] if it differs from [before] in anything a snapshot keeps.
+     * A change that only moves the player, which a snapshot doesn't carry, isn't a new revision, so GPS fixes don't
+     * make the devices exchange copies.
+     */
+    fun revisedIfChanged(before: RoundState, after: RoundState, editedBy: Device, nowMs: Long, seenRevision: Long = 0L): RoundState {
+        val unmarked = RevisionInfo()
+        val beforeContent = RoundEngine.snapshot(before).copy(revisionInfo = unmarked)
+        val afterContent = RoundEngine.snapshot(after).copy(revisionInfo = unmarked)
+        return if (beforeContent == afterContent) after else revised(after, editedBy, nowMs, seenRevision)
+    }
+
     /** Positive if [a] wins, negative if [b] wins, zero if they are the same copy. */
     private fun compare(a: RoundSnapshot, b: RoundSnapshot): Int {
         val byProgress = progress(a).compareTo(progress(b))

@@ -11,10 +11,9 @@ class SyncPathsTest {
     @Test
     fun pathsAreRecognizedByKind() {
         assertTrue(SyncPaths.isCourse(SyncPaths.course(31345297L)))
-        assertTrue(SyncPaths.isRound(SyncPaths.round("abc")))
         assertTrue(SyncPaths.isBag(SyncPaths.BAG))
         assertFalse(SyncPaths.isCourse(SyncPaths.BAG))
-        assertFalse(SyncPaths.isRound(SyncPaths.course(1L)))
+        assertFalse(SyncPaths.isRoundCopy(SyncPaths.course(1L)))
     }
 
     @Test
@@ -54,7 +53,7 @@ class SyncPathsTest {
     @Test
     fun otherPathsAreNotRoundCopies() {
         assertFalse(SyncPaths.isRoundCopy(SyncPaths.course(1L)))
-        assertFalse(SyncPaths.isRoundCopy(SyncPaths.round("abc")))
+        assertFalse(SyncPaths.isRoundCopy("/rounds/abc"))
         assertFalse(SyncPaths.isRoundCopy("/round/abc"))
         assertFalse(SyncPaths.isRoundCopy("/round/abc/tablet"))
         assertFalse(SyncPaths.isRoundCopy("/round//phone"))

@@ -173,6 +173,15 @@ object RoundEngine {
         )
     }
 
+    /**
+     * Ends the round before the last hole. Holes already scored are kept. The hole in progress isn't scored,
+     * and its detected swings are dropped.
+     */
+    fun endRound(state: RoundState): RoundState {
+        if (state.phase == HolePhase.RoundComplete) return state
+        return state.copy(pendingSwings = emptyList(), phase = HolePhase.RoundComplete)
+    }
+
     /** Starts the next hole. */
     fun advanceToNextHole(state: RoundState): RoundState {
         if (state.phase != HolePhase.HoleComplete) return state

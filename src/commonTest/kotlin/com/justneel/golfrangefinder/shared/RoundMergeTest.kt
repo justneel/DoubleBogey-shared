@@ -8,9 +8,9 @@ import com.justneel.golfrangefinder.shared.round.HolePhase
 import com.justneel.golfrangefinder.shared.round.RoundEngine
 import com.justneel.golfrangefinder.shared.round.RoundMerge
 import com.justneel.golfrangefinder.shared.round.RoundSnapshot
+import com.justneel.golfrangefinder.shared.round.RevisionInfo
 import com.justneel.golfrangefinder.shared.round.RoundSnapshotJson
 import com.justneel.golfrangefinder.shared.round.ShotRating
-import com.justneel.golfrangefinder.shared.round.RevisionInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -158,5 +158,38 @@ class RoundMergeTest {
         val restored = RoundEngine.restore(course, RoundSnapshotJson.decode(RoundSnapshotJson.encode(RoundEngine.snapshot(state))))
         assertNotNull(restored)
         assertEquals(RevisionInfo(revision = 4, updatedAtMs = 500L, editedBy = Device.Phone), restored.revisionInfo)
+    }
+
+    @Test
+    fun aChangeThatOnlyMovesThePlayerIsNotANewRevision() {
+        val before = RoundMerge.revised(RoundEngine.start(course, 1, "r1", 0L), Device.Watch, nowMs = 100L)
+        val after = RoundEngine.onPosition(before, tee)
+        val result = RoundMerge.revisedIfChanged(before, after, Device.Watch, nowMs = 200L)
+        assertEquals(before.revisionInfo, result.revisionInfo)
+        assertEquals(tee, result.position)
+    }
+
+    @Test
+    fun aChangeToTheRoundIsANewRevision() {
+        val before = RoundMerge.revised(RoundEngine.start(course, 1, "r1", 0L), Device.Phone, nowMs = 100L)
+        val after = RoundEngine.onSwingDetected(before, tee, 150L)
+        val result = RoundMerge.revisedIfChanged(before, after, Device.Phone, nowMs = 200L, seenRevision = 7)
+        assertEquals(RevisionInfo(revision = 8, updatedAtMs = 200L, editedBy = Device.Phone), result.revisionInfo)
+        assertEquals(1, result.pendingSwings.size)
+    }
+
+    @Test
+    fun endingTheRoundEarlyKeepsScoredHolesAndDropsTheHoleInProgress() {
+        val atTheGreen = RoundEngine.markOnGreen(RoundEngine.onPosition(RoundEngine.start(course, 1, "r1", 0L), tee))
+        val scored = RoundEngine.advanceToNextHole(RoundEngine.finishHole(atTheGreen, putts = 2))
+            .let { RoundEngine.onSwingDetected(it, tee, 500L) }
+
+        val ended = RoundEngine.endRound(scored)
+
+        assertEquals(HolePhase.RoundComplete, ended.phase)
+        assertEquals(listOf(1), ended.completedHoles.map { it.holeRef })
+        assertEquals(emptyList(), ended.pendingSwings)
+        assertEquals(1, RoundEngine.toRound(ended, finishedAtMs = 1L).holes.size)
+        assertSame(ended, RoundEngine.endRound(ended))
     }
 }
