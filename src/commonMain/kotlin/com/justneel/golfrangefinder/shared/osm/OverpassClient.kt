@@ -35,7 +35,10 @@ class OverpassClient(
             .filter { it.tags["leisure"] == "golf_course" }
             .map { CourseSummary(it.id, it.type, it.tags["name"]) }
 
-    suspend fun query(ql: String): OverpassResponse {
+    suspend fun query(ql: String): OverpassResponse = json.decodeFromString(OverpassResponse.serializer(), queryRaw(ql).body)
+
+    /** The raw JSON text of the first valid response, and the endpoint that gave it. Used to save a response unchanged. */
+    suspend fun queryRaw(ql: String): RawResponse {
         val failures = mutableListOf<String>()
         for (endpoint in endpoints) {
             try {
@@ -46,11 +49,12 @@ class OverpassClient(
                     continue
                 }
                 val parsed = json.decodeFromString(OverpassResponse.serializer(), body)
-                if (parsed.elements.isEmpty() && parsed.remark?.contains("error", ignoreCase = true) == true) {
+                // A timeout or memory error can come with part of the data. Saving that would leave holes in the dataset.
+                if (parsed.remark?.contains("error", ignoreCase = true) == true) {
                     failures += "$endpoint: ${parsed.remark}"
                     continue
                 }
-                return parsed
+                return RawResponse(body, endpoint)
             } catch (e: Exception) {
                 failures += "$endpoint: ${e.message ?: e::class.simpleName}"
             }
@@ -65,9 +69,9 @@ class OverpassClient(
             "https://overpass.kumi.systems/api/interpreter",
         )
 
-        fun defaultHttpClient() = HttpClient {
+        fun defaultHttpClient(requestTimeoutMs: Long = 60_000) = HttpClient {
             install(HttpTimeout) {
-                requestTimeoutMillis = 60_000
+                requestTimeoutMillis = requestTimeoutMs
                 connectTimeoutMillis = 10_000
             }
             defaultRequest {
@@ -77,5 +81,8 @@ class OverpassClient(
         }
     }
 }
+
+/** An Overpass response exactly as the server sent it. */
+data class RawResponse(val body: String, val endpoint: String)
 
 data class CourseSummary(val osmId: Long, val osmType: String, val name: String?)
