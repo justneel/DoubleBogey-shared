@@ -39,6 +39,8 @@ data class RoundState(
     /** Where the player first stood on the green. Used to measure the last shot. */
     val greenEntry: LatLng? = null,
     val startedAtMs: Long = 0L,
+    /** Says which change this state is. Used to decide which copy of a round wins when two devices disagree. */
+    val revisionInfo: RevisionInfo = RevisionInfo(),
 ) {
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
@@ -48,10 +50,6 @@ data class RoundState(
     val puttSuggestion: Int get() = PuttSuggester.suggest(completedHoles)
 }
 
-/**
- * The rules of a round: what happens when the player moves, swings, confirms a shot, or finishes a hole.
- * All functions are pure so they can be tested without a device.
- */
 /**
  * Everything in a [RoundState] except the course, which is large and unchanged. Saved while a round is
  * in progress, so the round survives the app being closed by the system.
@@ -68,8 +66,13 @@ data class RoundSnapshot(
     val completedHoles: List<HoleScore>,
     val greenEntry: LatLng?,
     val startedAtMs: Long,
+    val revisionInfo: RevisionInfo = RevisionInfo(),
 )
 
+/**
+ * The rules of a round: what happens when the player moves, swings, confirms a shot, or finishes a hole.
+ * All functions are pure so they can be tested without a device.
+ */
 object RoundEngine {
     fun snapshot(state: RoundState): RoundSnapshot = RoundSnapshot(
         roundId = state.roundId,
@@ -82,6 +85,7 @@ object RoundEngine {
         completedHoles = state.completedHoles,
         greenEntry = state.greenEntry,
         startedAtMs = state.startedAtMs,
+        revisionInfo = state.revisionInfo,
     )
 
     /** Rebuilds a round from a snapshot. Returns null if the snapshot doesn't fit the course. */
@@ -100,6 +104,7 @@ object RoundEngine {
             completedHoles = snapshot.completedHoles,
             greenEntry = snapshot.greenEntry,
             startedAtMs = snapshot.startedAtMs,
+            revisionInfo = snapshot.revisionInfo,
         )
     }
 
