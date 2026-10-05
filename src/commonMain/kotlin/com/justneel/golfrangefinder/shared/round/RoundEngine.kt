@@ -206,6 +206,35 @@ object RoundEngine {
     }
 
     /**
+     * Moves the round on to [holeRef], for a player who is on a later hole than the round thinks, such as one who didn't
+     * score the hole they just left. The holes in between stay unscored, and the hole being left loses any shots it
+     * had, since the player didn't finish it. It only moves forward: a hole at or before the current one, or one that
+     * isn't in the round, leaves the round as it is. To change the score of an earlier hole, use [editHoleScore].
+     */
+    fun goToHole(state: RoundState, holeRef: Int): RoundState {
+        val index = state.holes.indexOfFirst { it.ref == holeRef }
+        if (state.phase == HolePhase.RoundComplete || index <= state.holeIndex) return state
+        return state.copy(holeIndex = index, phase = HolePhase.Playing, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null)
+    }
+
+    /**
+     * Sets the score of [holeRef] to [shotCount] shots and [putts] putts, replacing the score it has or adding one it
+     * doesn't. It's for a hole other than the one being played, so the player can fix a score or enter one that was
+     * skipped, and it doesn't move the round. A hole that already has recorded shots keeps them, with the difference
+     * to [shotCount] kept as strokes without a shot.
+     */
+    fun editHoleScore(state: RoundState, holeRef: Int, shotCount: Int, putts: Int): RoundState {
+        val hole = state.holes.firstOrNull { it.ref == holeRef } ?: return state
+        if (hole.ref == state.currentHole.ref && state.phase != HolePhase.RoundComplete) return state
+        val shots = state.completedHoles.firstOrNull { it.holeRef == holeRef }?.shots.orEmpty()
+        val count = shotCount.coerceAtLeast(0)
+        val score = HoleScore(holeRef, shots, putts.coerceAtLeast(0), par = hole.effectivePar, strokeAdjustment = count - shots.size)
+        val order = state.holes.map { it.ref }
+        val completed = (state.completedHoles.filterNot { it.holeRef == holeRef } + score).sortedBy { order.indexOf(it.holeRef) }
+        return state.copy(completedHoles = completed)
+    }
+
+    /**
      * Ends the round before the last hole. Holes already scored are kept. The hole in progress isn't scored,
      * and its detected swings are dropped.
      */

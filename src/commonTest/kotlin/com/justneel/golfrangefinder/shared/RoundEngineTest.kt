@@ -159,6 +159,94 @@ class RoundEngineTest {
     }
 
     @Test
+    fun goingToALaterHoleLeavesTheHolesBetweenUnscored() {
+        val atHole3 = RoundEngine.goToHole(start(), 3)
+
+        assertEquals(3, atHole3.currentHole.ref)
+        assertEquals(HolePhase.Playing, atHole3.phase)
+        assertTrue(atHole3.completedHoles.isEmpty())
+    }
+
+    @Test
+    fun goingToALaterHoleDropsTheShotsOfTheOneLeft() {
+        var s = RoundEngine.onSwingDetected(RoundEngine.onPosition(start(), tee), tee, 1_000L)
+        s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
+        s = RoundEngine.onSwingDetected(s, tee, 2_000L)
+
+        val moved = RoundEngine.goToHole(s, 2)
+
+        assertTrue(moved.shots.isEmpty())
+        assertTrue(moved.pendingSwings.isEmpty())
+    }
+
+    @Test
+    fun goingToALaterHoleKeepsTheScoresAlreadySaved() {
+        val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
+
+        val skipped = RoundEngine.goToHole(saved, 3)
+
+        assertEquals(listOf(1), skipped.completedHoles.map { it.holeRef })
+        assertEquals(3, skipped.currentHole.ref)
+    }
+
+    @Test
+    fun goingToTheCurrentAnEarlierOrAnUnknownHoleChangesNothing() {
+        val atHole2 = RoundEngine.finishHole(atTheGreen(), putts = 2)
+
+        assertEquals(atHole2, RoundEngine.goToHole(atHole2, 2))
+        assertEquals(atHole2, RoundEngine.goToHole(atHole2, 1))
+        assertEquals(atHole2, RoundEngine.goToHole(atHole2, 99))
+    }
+
+    @Test
+    fun skippingAHoleStillLetsTheRoundFinishWithFewerScores() {
+        var s = RoundEngine.goToHole(start(), 3)
+        s = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(s, tee)), putts = 2)
+
+        assertEquals(HolePhase.RoundComplete, s.phase)
+        assertEquals(listOf(3), s.completedHoles.map { it.holeRef })
+    }
+
+    @Test
+    fun editingAnEarlierHolesScoreReplacesIt() {
+        var s = RoundEngine.onSwingDetected(RoundEngine.onPosition(start(), tee), tee, 1_000L)
+        s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
+        s = RoundEngine.finishHole(RoundEngine.markOnGreen(s), putts = 2)
+        assertEquals(3, s.completedHoles.single().strokes)
+
+        val edited = RoundEngine.editHoleScore(s, holeRef = 1, shotCount = 4, putts = 3)
+
+        val score = edited.completedHoles.single()
+        assertEquals(7, score.strokes)
+        assertEquals(1, score.shots.size)
+        assertEquals(3, score.strokeAdjustment)
+        // The round itself didn't move.
+        assertEquals(s.currentHole.ref, edited.currentHole.ref)
+        assertEquals(s.phase, edited.phase)
+    }
+
+    @Test
+    fun editingASkippedHoleAddsItsScoreInPlayOrder() {
+        var s = RoundEngine.goToHole(start(), 2)
+        s = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(s, tee)), putts = 2)
+
+        val edited = RoundEngine.editHoleScore(s, holeRef = 1, shotCount = 3, putts = 2)
+
+        assertEquals(listOf(1, 2), edited.completedHoles.map { it.holeRef })
+        assertEquals(5, edited.completedHoles.first().strokes)
+    }
+
+    @Test
+    fun editingCantTakeTheShotsBelowZeroAndIgnoresTheHoleBeingPlayed() {
+        val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
+
+        assertEquals(2, RoundEngine.editHoleScore(saved, 1, shotCount = -5, putts = 2).completedHoles.single().strokes)
+        // Hole 2 is being played, and a score for it comes from finishing it.
+        assertEquals(saved, RoundEngine.editHoleScore(saved, 2, shotCount = 3, putts = 2))
+        assertEquals(saved, RoundEngine.editHoleScore(saved, 99, shotCount = 3, putts = 2))
+    }
+
+    @Test
     fun aManualShotComesBeforeSwingsSetAsideEarlier() {
         val atTheTee = RoundEngine.onPosition(start(), tee)
         val withOldSwing = RoundEngine.onSwingDetected(atTheTee, north(tee, 250.0), 2_000L)
