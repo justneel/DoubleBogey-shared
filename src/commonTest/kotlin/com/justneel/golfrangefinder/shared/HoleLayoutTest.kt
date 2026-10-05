@@ -409,6 +409,28 @@ class DoglegRouteTest {
     }
 
     @Test
+    fun aBendTooSmallForARouteDoesNotTurnTheMapAwayFromTheGreen() {
+        // The line turns about 24 degrees, over the angle that makes a bend, but the bend is only 15 m off the straight line to the green.
+        val green = north(tee, 150.0)
+        val bend = east(north(tee, 55.0), 15.0)
+        val hole = Hole(1, listOf(tee, bend, green), green = greenAt(green))
+        val player = north(tee, 20.0)
+
+        assertEquals(1, hole.doglegs().size)
+        assertEquals(null, HoleLayout.build(hole, player).doglegRoute)
+        assertEquals(com.justneel.golfrangefinder.shared.geo.Geo.bearingDegrees(player, com.justneel.golfrangefinder.shared.geo.Geo.centroid(greenAt(green))), HoleLayout.upBearing(hole, player), 0.001)
+    }
+
+    @Test
+    fun aBigBendTurnsTheMapToFaceTheBend() {
+        val bend = north(tee, 150.0)
+        val green = east(north(bend, 40.0), 150.0)
+        val hole = Hole(1, listOf(tee, bend, green), green = greenAt(green))
+
+        assertEquals(com.justneel.golfrangefinder.shared.geo.Geo.bearingDegrees(tee, bend), HoleLayout.upBearing(hole, tee), 0.001)
+    }
+
+    @Test
     fun aSmallBendDoesNotGetARoute() {
         // The bend is only about 10 m off the straight line to the green.
         val green = north(tee, 300.0)

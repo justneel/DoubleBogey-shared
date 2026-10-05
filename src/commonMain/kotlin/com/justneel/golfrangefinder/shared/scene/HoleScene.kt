@@ -161,13 +161,26 @@ object HoleLayout {
     fun upBearing(hole: Hole, player: LatLng, aimAt: LatLng? = null, holdDirectionNearGreen: Boolean = false): Double {
         val remaining = remainingLine(hole, player)
         val greenCenter = hole.green?.let { Geo.centroid(it) } ?: hole.line.last()
-        val aim = aimAt ?: hole.doglegs().firstOrNull { it in remaining } ?: greenCenter
+        val aim = aimAt ?: routeBends(hole, player, remaining).firstOrNull() ?: greenCenter
         val holeBearing = Geo.bearingDegrees(hole.tee, greenCenter)
         val towardAim = if (Geo.distanceMeters(player, aim) > 0.01) Geo.bearingDegrees(player, aim) else holeBearing
         if (aimAt != null || !holdDirectionNearGreen) return towardAim
         val toGreen = Geo.distanceMeters(player, greenCenter)
         val held = ((HOLD_DIRECTION_START_METERS - toGreen) / (HOLD_DIRECTION_START_METERS - HOLD_DIRECTION_FULL_METERS)).coerceIn(0.0, 1.0)
         return towardAim + Geo.angleDeltaDegrees(towardAim, holeBearing) * held
+    }
+
+    /**
+     * The bends of the hole ahead of [player] that count as a dogleg: all of them, if at least one takes the route
+     * [DOGLEG_ROUTE_MIN_METERS] or more from the straight line to the pin or green, and none otherwise. The map draws a
+     * route through them and turns to face the first one. A hole that bends only a little is played as a straight line
+     * to the green, and the map faces the green.
+     */
+    private fun routeBends(hole: Hole, player: LatLng, remaining: List<LatLng>): List<LatLng> {
+        val bends = hole.doglegs().filter { it in remaining }
+        val aimSpot = hole.pin ?: hole.green?.let { Geo.centroid(it) } ?: hole.line.last()
+        val significant = bends.any { Geo.distanceToPolylineMeters(it, listOf(player, aimSpot)) >= DOGLEG_ROUTE_MIN_METERS }
+        return if (significant) bends else emptyList()
     }
 
     /**
@@ -193,7 +206,8 @@ object HoleLayout {
         val doglegPoints = hole.doglegs().filter { it in remaining }
         val green = hole.green
         val greenCenter = green?.let { Geo.centroid(it) } ?: hole.line.last()
-        val aim = aimAt ?: doglegPoints.firstOrNull() ?: greenCenter
+        val routeBends = routeBends(hole, player, remaining)
+        val aim = aimAt ?: routeBends.firstOrNull() ?: greenCenter
 
         // The direction that is up on the map, as east and north components.
         val upRadians = Math.toRadians(upBearing ?: upBearing(hole, player, aimAt, holdDirectionNearGreen))
@@ -247,11 +261,10 @@ object HoleLayout {
         // The straight line from the player ends at the pin, or at the middle of the green. A dogleg that bends well away
         // from that line gets a second route through its bends.
         val aimSpot = hole.pin ?: greenCenter
-        val bendsAhead = doglegPoints.filter { Geo.distanceToPolylineMeters(it, listOf(player, aimSpot)) >= DOGLEG_ROUTE_MIN_METERS }
-        val doglegRoute = if (bendsAhead.isEmpty()) {
+        val doglegRoute = if (routeBends.isEmpty()) {
             null
         } else {
-            val route = listOf(player) + doglegPoints + aimSpot
+            val route = listOf(player) + routeBends + aimSpot
             DoglegRoute(
                 points = route.map(::toScreen),
                 legYards = route.zipWithNext().map { (a, b) -> Geo.distanceYards(a, b).roundToInt() },
