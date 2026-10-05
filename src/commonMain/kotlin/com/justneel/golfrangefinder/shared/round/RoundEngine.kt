@@ -8,18 +8,6 @@ import com.justneel.golfrangefinder.shared.scene.WalkLayout
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
-@Serializable
-enum class HolePhase {
-    /** On the tee or the way to the green. Swings are tracked. */
-    Playing,
-
-    /** On the green. The player enters putts. */
-    OnGreen,
-
-    /** Every hole is scored. */
-    RoundComplete,
-}
-
 /** Everything the round knows. Immutable: [RoundEngine] returns a new state for each change. */
 data class RoundState(
     val roundId: String,
@@ -27,7 +15,8 @@ data class RoundState(
     /** The holes in the order they're played. */
     val holes: List<Hole>,
     val holeIndex: Int = 0,
-    val phase: HolePhase = HolePhase.Playing,
+    /** True when the round is over: the last hole is scored, or the player ended it. */
+    val complete: Boolean = false,
     /** Confirmed shots on the current hole. */
     val shots: List<Shot> = emptyList(),
     /** Detected swings waiting for the player to confirm, oldest first. */
@@ -36,6 +25,8 @@ data class RoundState(
     val position: LatLng? = null,
     /** Where the player first stood on the green. Used to measure the last shot. */
     val greenEntry: LatLng? = null,
+    /** Where the player said the last shot ended, standing at the ball. It sets that shot's distance in place of [greenEntry]. */
+    val ballAt: LatLng? = null,
     val startedAtMs: Long = 0L,
     /** The scorecard tee the round is played from. [course] already has each hole's par from it. */
     val teeId: String? = null,
@@ -44,6 +35,8 @@ data class RoundState(
     /** True when the player ended the round without saving it. Each device then drops the round instead of adding it to its history. */
     val discarded: Boolean = false,
 ) {
+    /** True once the player has reached the green of this hole, or marked it. The apps then offer to save the hole. */
+    val onGreen: Boolean get() = greenEntry != null
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
 
@@ -62,11 +55,12 @@ data class RoundSnapshot(
     val courseId: Long,
     val startingHole: Int,
     val holeIndex: Int,
-    val phase: HolePhase,
+    val complete: Boolean,
     val shots: List<Shot>,
     val pendingSwings: List<PendingSwing>,
     val completedHoles: List<HoleScore>,
     val greenEntry: LatLng?,
+    val ballAt: LatLng? = null,
     val startedAtMs: Long,
     val revisionInfo: RevisionInfo = RevisionInfo(),
     val teeId: String? = null,
@@ -83,11 +77,12 @@ object RoundEngine {
         courseId = state.course.osmId,
         startingHole = state.holes.first().ref,
         holeIndex = state.holeIndex,
-        phase = state.phase,
+        complete = state.complete,
         shots = state.shots,
         pendingSwings = state.pendingSwings,
         completedHoles = state.completedHoles,
         greenEntry = state.greenEntry,
+        ballAt = state.ballAt,
         startedAtMs = state.startedAtMs,
         revisionInfo = state.revisionInfo,
         teeId = state.teeId,
@@ -105,11 +100,12 @@ object RoundEngine {
             course = course,
             holes = holes,
             holeIndex = snapshot.holeIndex,
-            phase = snapshot.phase,
+            complete = snapshot.complete,
             shots = snapshot.shots,
             pendingSwings = snapshot.pendingSwings,
             completedHoles = snapshot.completedHoles,
             greenEntry = snapshot.greenEntry,
+            ballAt = snapshot.ballAt,
             startedAtMs = snapshot.startedAtMs,
             teeId = snapshot.teeId,
             revisionInfo = snapshot.revisionInfo,
@@ -126,10 +122,10 @@ object RoundEngine {
         return RoundState(roundId = roundId, course = played, holes = holes, startedAtMs = nowMs, teeId = validTee)
     }
 
-    /** Records the player's position. Moves to [HolePhase.OnGreen] when the player reaches the green after hitting at least one shot. */
+    /** Records the player's position. Marks the player as on the green when they reach it after hitting at least one shot. */
     fun onPosition(state: RoundState, position: LatLng): RoundState {
         val moved = state.copy(position = position)
-        val reachedGreen = state.phase == HolePhase.Playing &&
+        val reachedGreen = !state.complete && state.greenEntry == null &&
             (state.shots.isNotEmpty() || state.pendingSwings.isNotEmpty()) &&
             state.currentHole.isOnGreen(position)
         return if (reachedGreen) enterGreen(moved, position) else moved
@@ -137,16 +133,19 @@ object RoundEngine {
 
     /** Moves to the green by hand, for holes where the green isn't mapped or GPS missed it. */
     fun markOnGreen(state: RoundState): RoundState {
-        if (state.phase != HolePhase.Playing) return state
+        if (state.complete || state.greenEntry != null) return state
         val here = state.position ?: state.currentHole.line.last()
         return enterGreen(state, here)
     }
 
     /**
-     * Queues a detected swing for confirmation. Swings on the green are ignored, because putts are counted instead.
+     * Queues a detected swing for confirmation. It counts for the hole in play, wherever the player is standing, so a
+     * shot hit into the next fairway still belongs to the hole being played. A swing on the green is ignored once the
+     * player is on it, because putts are counted instead.
      */
     fun onSwingDetected(state: RoundState, position: LatLng, timestampMs: Long): RoundState {
-        if (state.phase != HolePhase.Playing) return state
+        if (state.complete) return state
+        if (state.onGreen && state.currentHole.isOnGreen(position)) return state
         return recomputeDistances(state.copy(pendingSwings = state.pendingSwings + PendingSwing(position, timestampMs)))
     }
 
@@ -156,7 +155,7 @@ object RoundEngine {
      * is for where the player is standing, not for an old swing from somewhere else on the hole.
      */
     fun addManualShot(state: RoundState, timestampMs: Long): RoundState {
-        if (state.phase != HolePhase.Playing) return state
+        if (state.complete) return state
         val here = state.position ?: return state
         return recomputeDistances(state.copy(pendingSwings = listOf(PendingSwing(here, timestampMs)) + state.pendingSwings))
     }
@@ -172,7 +171,32 @@ object RoundEngine {
             from = swing.position,
             timestampMs = swing.timestampMs,
         )
-        return recomputeDistances(state.copy(shots = state.shots + shot, pendingSwings = state.pendingSwings.drop(1)))
+        // The ball the player marked was for the shot before this one.
+        return recomputeDistances(state.copy(shots = state.shots + shot, pendingSwings = state.pendingSwings.drop(1), ballAt = null))
+    }
+
+    /**
+     * Says the last shot ended where the player stands, so its distance is measured to the ball and not to where the
+     * player first stepped onto the green. It needs a confirmed shot with no swing waiting after it.
+     */
+    fun markBallHere(state: RoundState): RoundState {
+        val here = state.position ?: return state
+        if (state.complete || state.shots.isEmpty() || state.pendingSwings.isNotEmpty()) return state
+        return recomputeDistances(state.copy(ballAt = here))
+    }
+
+    /** Removes the confirmed shot with [strokeNumber], for a swing that wasn't a shot. The shots after it move up a number. */
+    fun deleteShot(state: RoundState, strokeNumber: Int): RoundState {
+        if (state.shots.none { it.strokeNumber == strokeNumber }) return state
+        val kept = state.shots.filterNot { it.strokeNumber == strokeNumber }
+            .mapIndexed { i, shot -> shot.copy(strokeNumber = i + 1) }
+        return recomputeDistances(state.copy(shots = kept, ballAt = state.ballAt.takeIf { kept.isNotEmpty() }))
+    }
+
+    /** Removes the swing at [index] in the queue of swings waiting for a club. */
+    fun deletePendingSwing(state: RoundState, index: Int): RoundState {
+        if (index !in state.pendingSwings.indices) return state
+        return recomputeDistances(state.copy(pendingSwings = state.pendingSwings.filterIndexed { i, _ -> i != index }))
     }
 
     /** Drops the oldest pending swing, for practice swings. */
@@ -181,7 +205,7 @@ object RoundEngine {
 
     /** Scores the hole with [putts] putts. */
     fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int = 0): RoundState {
-        if (state.phase != HolePhase.Playing && state.phase != HolePhase.OnGreen) return state
+        if (state.complete) return state
         // The count of shots to the green can't go below zero, however many strokes are taken off.
         val adjustment = strokeAdjustment.coerceAtLeast(-state.shots.size)
         val score = HoleScore(
@@ -189,18 +213,20 @@ object RoundEngine {
             par = state.currentHole.effectivePar, strokeAdjustment = adjustment,
         )
         val completed = state.completedHoles + score
-        val last = state.holeIndex >= state.holes.lastIndex
         // The next hole starts as soon as this one is scored. Until the player gets to its tee, [isWalkingToTee] is true.
-        return if (last) {
-            state.copy(completedHoles = completed, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null, phase = HolePhase.RoundComplete)
+        // It is the next hole after this one without a score, so a hole the player went back to doesn't send the round backward.
+        val scored = completed.map { it.holeRef }.toSet()
+        val nextIndex = (state.holeIndex + 1..state.holes.lastIndex).firstOrNull { state.holes[it].ref !in scored }
+        return if (nextIndex == null) {
+            state.copy(completedHoles = completed, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null, ballAt = null, complete = true)
         } else {
             state.copy(
                 completedHoles = completed,
-                holeIndex = state.holeIndex + 1,
-                phase = HolePhase.Playing,
+                holeIndex = nextIndex,
                 shots = emptyList(),
                 pendingSwings = emptyList(),
                 greenEntry = null,
+                ballAt = null,
             )
         }
     }
@@ -213,19 +239,23 @@ object RoundEngine {
      */
     fun goToHole(state: RoundState, holeRef: Int): RoundState {
         val index = state.holes.indexOfFirst { it.ref == holeRef }
-        if (state.phase == HolePhase.RoundComplete || index <= state.holeIndex) return state
-        return state.copy(holeIndex = index, phase = HolePhase.Playing, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null)
+        if (state.complete || index <= state.holeIndex) return state
+        return state.copy(holeIndex = index, shots = emptyList(), pendingSwings = emptyList(), greenEntry = null, ballAt = null)
     }
 
     /**
      * Sets the score of [holeRef] to [shotCount] shots and [putts] putts, replacing the score it has or adding one it
-     * doesn't. It's for a hole other than the one being played, so the player can fix a score or enter one that was
-     * skipped, and it doesn't move the round. A hole that already has recorded shots keeps them, with the difference
+     * doesn't. For a hole other than the one being played, the player fixes a score or enters one that was skipped, and
+     * the round doesn't move. For the hole being played, it saves the hole from wherever the player is, like [finishHole]
+     * with [shotCount] strokes before putts. A hole that already has recorded shots keeps them, with the difference
      * to [shotCount] kept as strokes without a shot.
      */
     fun editHoleScore(state: RoundState, holeRef: Int, shotCount: Int, putts: Int): RoundState {
         val hole = state.holes.firstOrNull { it.ref == holeRef } ?: return state
-        if (hole.ref == state.currentHole.ref && state.phase != HolePhase.RoundComplete) return state
+        if (hole.ref == state.currentHole.ref && !state.complete) {
+            // The hole in play is scored from wherever the player is, the same as saving it on the green.
+            return finishHole(state, putts, strokeAdjustment = shotCount - state.shots.size)
+        }
         val shots = state.completedHoles.firstOrNull { it.holeRef == holeRef }?.shots.orEmpty()
         val count = shotCount.coerceAtLeast(0)
         val score = HoleScore(holeRef, shots, putts.coerceAtLeast(0), par = hole.effectivePar, strokeAdjustment = count - shots.size)
@@ -239,13 +269,13 @@ object RoundEngine {
      * and its detected swings are dropped.
      */
     fun endRound(state: RoundState): RoundState {
-        if (state.phase == HolePhase.RoundComplete) return state
-        return state.copy(pendingSwings = emptyList(), phase = HolePhase.RoundComplete)
+        if (state.complete) return state
+        return state.copy(pendingSwings = emptyList(), complete = true)
     }
 
     /** Ends the round and marks it to be dropped rather than saved. A round that is already over stays as it is. */
     fun discardRound(state: RoundState): RoundState {
-        if (state.phase == HolePhase.RoundComplete) return state
+        if (state.complete) return state
         return endRound(state).copy(discarded = true)
     }
 
@@ -256,7 +286,7 @@ object RoundEngine {
      */
     fun isWalkingToTee(state: RoundState): Boolean {
         val position = state.position ?: return false
-        if (state.phase != HolePhase.Playing || state.shots.isNotEmpty() || state.pendingSwings.isNotEmpty()) return false
+        if (state.complete || state.onGreen || state.shots.isNotEmpty() || state.pendingSwings.isNotEmpty()) return false
         return Geo.distanceMeters(position, WalkLayout.teePoint(state.currentHole, position)) > ARRIVE_AT_TEE_METERS
     }
 
@@ -274,7 +304,7 @@ object RoundEngine {
     )
 
     private fun enterGreen(state: RoundState, at: LatLng): RoundState =
-        recomputeDistances(state.copy(phase = HolePhase.OnGreen, greenEntry = at))
+        recomputeDistances(state.copy(greenEntry = at))
 
     /**
      * A shot's distance is how far it is from the start of the next shot. For the last shot, the next
@@ -284,6 +314,7 @@ object RoundEngine {
         val updated = state.shots.mapIndexed { i, shot ->
             val nextStart = state.shots.getOrNull(i + 1)?.from
                 ?: state.pendingSwings.firstOrNull()?.position
+                ?: state.ballAt
                 ?: state.greenEntry
             shot.copy(distanceYards = nextStart?.let { Geo.distanceYards(shot.from, it).roundToInt() })
         }

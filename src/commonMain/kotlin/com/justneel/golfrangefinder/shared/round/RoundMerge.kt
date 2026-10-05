@@ -25,8 +25,9 @@ enum class Device { Phone, Watch }
  * Combines the copies of one round that the phone and the watch each keep.
  *
  * The rule is simple on purpose. One copy wins as a whole, and nothing is mixed between copies:
- * 1. The copy that is further along wins. Being further along means a later hole, or a later step of the same hole.
- *    If the watch finished a hole while the phone was out of reach, the phone's edits to that hole don't undo it.
+ * 1. The copy that is further along wins. A finished round is furthest. Otherwise it's the later hole, or, on the
+ *    same hole, the one that reached the green. If the watch finished a hole while the phone was out of reach, the
+ *    phone's edits to that hole don't undo it.
  * 2. If both are at the same point, the higher [RevisionInfo.revision] wins.
  * 3. If the revisions match, the later [RevisionInfo.updatedAtMs] wins.
  * 4. If those match too, the copy edited by the watch wins, so both devices pick the same copy.
@@ -88,6 +89,7 @@ object RoundMerge {
         return a.revisionInfo.editedBy.compareTo(b.revisionInfo.editedBy)
     }
 
-    /** Grows with every hole and every step of a hole: playing, on the green, hole scored, round scored. */
-    private fun progress(snapshot: RoundSnapshot): Int = snapshot.holeIndex * HolePhase.entries.size + snapshot.phase.ordinal
+    /** A finished round wins over any other copy. Otherwise a copy grows with every hole and with reaching the green. */
+    private fun progress(snapshot: RoundSnapshot): Int =
+        if (snapshot.complete) Int.MAX_VALUE else snapshot.holeIndex * 2 + if (snapshot.greenEntry != null) 1 else 0
 }

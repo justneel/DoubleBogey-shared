@@ -4,7 +4,6 @@ import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Course
 import com.justneel.golfrangefinder.shared.model.Hole
 import com.justneel.golfrangefinder.shared.round.Device
-import com.justneel.golfrangefinder.shared.round.HolePhase
 import com.justneel.golfrangefinder.shared.round.RoundEngine
 import com.justneel.golfrangefinder.shared.round.RoundMerge
 import com.justneel.golfrangefinder.shared.round.RoundSnapshot
@@ -13,6 +12,7 @@ import com.justneel.golfrangefinder.shared.round.RoundSnapshotJson
 import com.justneel.golfrangefinder.shared.round.ShotRating
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
@@ -37,7 +37,8 @@ class RoundMergeTest {
 
     private fun snapshot(
         holeIndex: Int = 0,
-        phase: HolePhase = HolePhase.Playing,
+        onGreen: Boolean = false,
+        complete: Boolean = false,
         revisionInfo: RevisionInfo = RevisionInfo(),
         roundId: String = "r1",
     ) = RoundSnapshot(
@@ -45,11 +46,11 @@ class RoundMergeTest {
         courseId = course.osmId,
         startingHole = 1,
         holeIndex = holeIndex,
-        phase = phase,
+        complete = complete,
         shots = emptyList(),
         pendingSwings = emptyList(),
         completedHoles = emptyList(),
-        greenEntry = null,
+        greenEntry = if (onGreen) tee else null,
         startedAtMs = 0L,
         revisionInfo = revisionInfo,
     )
@@ -68,16 +69,16 @@ class RoundMergeTest {
 
     @Test
     fun aLaterStepOfTheSameHoleWins() {
-        val playing = snapshot(phase = HolePhase.Playing, revisionInfo = RevisionInfo(revision = 9))
-        val onGreen = snapshot(phase = HolePhase.OnGreen, revisionInfo = RevisionInfo(revision = 1))
+        val playing = snapshot(revisionInfo = RevisionInfo(revision = 9))
+        val onGreen = snapshot(onGreen = true, revisionInfo = RevisionInfo(revision = 1))
         assertEitherOrder(onGreen, playing, onGreen)
     }
 
     @Test
-    fun theFirstStepOfTheNextHoleBeatsTheLastStepOfThePreviousHole() {
-        val scored = snapshot(holeIndex = 0, phase = HolePhase.RoundComplete)
-        val nextHole = snapshot(holeIndex = 1, phase = HolePhase.Playing)
-        assertEitherOrder(nextHole, scored, nextHole)
+    fun aFinishedRoundBeatsACopyThatIsStillBeingPlayed() {
+        val ended = snapshot(holeIndex = 1, complete = true)
+        val playing = snapshot(holeIndex = 4, revisionInfo = RevisionInfo(revision = 99))
+        assertEitherOrder(ended, ended, playing)
     }
 
     @Test
@@ -137,7 +138,7 @@ class RoundMergeTest {
 
         val merged = RoundMerge.applyRemote(local, remote)
 
-        assertEquals(HolePhase.OnGreen, merged.phase)
+        assertTrue(merged.onGreen)
         assertEquals(1, merged.shots.size)
         assertEquals(position, merged.position)
         assertEquals(remote.revisionInfo, merged.revisionInfo)
@@ -184,7 +185,7 @@ class RoundMergeTest {
 
         val ended = RoundEngine.endRound(scored)
 
-        assertEquals(HolePhase.RoundComplete, ended.phase)
+        assertTrue(ended.complete)
         assertEquals(listOf(1), ended.completedHoles.map { it.holeRef })
         assertEquals(emptyList(), ended.pendingSwings)
         assertEquals(1, RoundEngine.toRound(ended, finishedAtMs = 1L).holes.size)

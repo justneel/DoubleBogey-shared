@@ -114,6 +114,15 @@ data class Hole(
             Geo.distanceToPolylineMeters(p, outline + outline.first()) <= bufferMeters
     }
 
+    /**
+     * How far [p] is from the green, in meters: zero on it. With no mapped green, it's the distance to the end of the
+     * hole line, which stands in for the green.
+     */
+    fun distanceToGreenMeters(p: LatLng): Double {
+        val outline = green ?: return Geo.distanceMeters(p, line.last())
+        return if (Geo.contains(outline, p)) 0.0 else Geo.distanceToPolylineMeters(p, outline + outline.first())
+    }
+
     /** The point [meters] along the hole line from the tee. Returns the green end if [meters] exceeds the length. */
     fun pointAlong(meters: Double): LatLng {
         var remaining = meters

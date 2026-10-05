@@ -3,11 +3,11 @@ package com.justneel.golfrangefinder.shared
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Course
 import com.justneel.golfrangefinder.shared.model.Hole
-import com.justneel.golfrangefinder.shared.round.HolePhase
 import com.justneel.golfrangefinder.shared.round.RoundEngine
 import com.justneel.golfrangefinder.shared.round.ShotRating
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -51,7 +51,7 @@ class RoundEngineTest {
     fun discardingEndsTheRoundAndMarksItDiscarded() {
         val discarded = RoundEngine.discardRound(start())
 
-        assertEquals(HolePhase.RoundComplete, discarded.phase)
+        assertTrue(discarded.complete)
         assertTrue(discarded.discarded)
         assertTrue(RoundEngine.snapshot(discarded).discarded)
         assertTrue(RoundEngine.restore(course, RoundEngine.snapshot(discarded))!!.discarded)
@@ -96,7 +96,7 @@ class RoundEngineTest {
     fun savingAHoleStartsTheNextHoleAtOnce() {
         val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
 
-        assertEquals(HolePhase.Playing, saved.phase)
+        assertFalse(saved.onGreen)
         assertEquals(2, saved.currentHole.ref)
         assertEquals(1, saved.completedHoles.size)
         assertTrue(saved.shots.isEmpty())
@@ -153,7 +153,7 @@ class RoundEngineTest {
     fun noSwingStartsAHoleAfterTheLastOne() {
         val oneHole = RoundEngine.start(Course(1, "Test", listOf(hole(1))), 1, "r1", 0L)
         val last = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(oneHole, tee)), putts = 2)
-        assertEquals(HolePhase.RoundComplete, last.phase)
+        assertTrue(last.complete)
 
         assertEquals(last, RoundEngine.onSwingDetected(last, tee, 1_000L))
     }
@@ -163,7 +163,7 @@ class RoundEngineTest {
         val atHole3 = RoundEngine.goToHole(start(), 3)
 
         assertEquals(3, atHole3.currentHole.ref)
-        assertEquals(HolePhase.Playing, atHole3.phase)
+        assertFalse(atHole3.onGreen)
         assertTrue(atHole3.completedHoles.isEmpty())
     }
 
@@ -203,7 +203,7 @@ class RoundEngineTest {
         var s = RoundEngine.goToHole(start(), 3)
         s = RoundEngine.finishHole(RoundEngine.markOnGreen(RoundEngine.onPosition(s, tee)), putts = 2)
 
-        assertEquals(HolePhase.RoundComplete, s.phase)
+        assertTrue(s.complete)
         assertEquals(listOf(3), s.completedHoles.map { it.holeRef })
     }
 
@@ -222,7 +222,7 @@ class RoundEngineTest {
         assertEquals(3, score.strokeAdjustment)
         // The round itself didn't move.
         assertEquals(s.currentHole.ref, edited.currentHole.ref)
-        assertEquals(s.phase, edited.phase)
+        assertEquals(s.onGreen, edited.onGreen)
     }
 
     @Test
@@ -237,12 +237,14 @@ class RoundEngineTest {
     }
 
     @Test
-    fun editingCantTakeTheShotsBelowZeroAndIgnoresTheHoleBeingPlayed() {
+    fun editingCantTakeTheShotsBelowZeroAndSavesTheHoleBeingPlayed() {
         val saved = RoundEngine.finishHole(atTheGreen(), putts = 2)
 
         assertEquals(2, RoundEngine.editHoleScore(saved, 1, shotCount = -5, putts = 2).completedHoles.single().strokes)
-        // Hole 2 is being played, and a score for it comes from finishing it.
-        assertEquals(saved, RoundEngine.editHoleScore(saved, 2, shotCount = 3, putts = 2))
+        // Hole 2 is being played. Scoring it saves it and moves on, wherever the player is.
+        val savedFromAnywhere = RoundEngine.editHoleScore(saved, 2, shotCount = 3, putts = 2)
+        assertEquals(5, savedFromAnywhere.completedHoles.last().strokes)
+        assertEquals(3, savedFromAnywhere.currentHole.ref)
         assertEquals(saved, RoundEngine.editHoleScore(saved, 99, shotCount = 3, putts = 2))
     }
 
@@ -338,22 +340,23 @@ class RoundEngineTest {
         s = RoundEngine.onSwingDetected(s, tee, 1_000)
         s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
         s = RoundEngine.onPosition(s, north(tee, 150.0))
-        assertEquals(HolePhase.Playing, s.phase)
+        assertFalse(s.onGreen)
         s = RoundEngine.onPosition(s, north(tee, 307.0))
-        assertEquals(HolePhase.OnGreen, s.phase)
+        assertTrue(s.onGreen)
         assertEquals(336.0, s.shots.single().distanceYards!!.toDouble(), 3.0)
     }
 
     @Test
     fun standingOnTheGreenBeforeHittingDoesNotCompleteTheHole() {
         val s = RoundEngine.onPosition(start(), north(tee, 307.0))
-        assertEquals(HolePhase.Playing, s.phase)
+        assertFalse(s.onGreen)
     }
 
     @Test
     fun swingsOnTheGreenAreIgnored() {
-        var s = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), tee))
-        s = RoundEngine.onSwingDetected(s, tee, 5_000)
+        val onTheGreen = north(tee, 295.0)
+        var s = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), onTheGreen))
+        s = RoundEngine.onSwingDetected(s, onTheGreen, 5_000)
         assertTrue(s.pendingSwings.isEmpty())
     }
 
@@ -364,7 +367,7 @@ class RoundEngineTest {
         s = RoundEngine.confirmShot(s, "driver", ShotRating.Good)
         s = RoundEngine.markOnGreen(s)
         s = RoundEngine.finishHole(s, putts = 2)
-        assertEquals(HolePhase.Playing, s.phase)
+        assertFalse(s.onGreen)
         assertEquals(3, s.completedHoles.single().strokes)
     }
 
@@ -372,7 +375,7 @@ class RoundEngineTest {
     fun finishingTheLastHoleCompletesTheRound() {
         var s = RoundEngine.start(course, 1, "r", 0L)
         repeat(3) { s = RoundEngine.finishHole(s, 2) }
-        assertEquals(HolePhase.RoundComplete, s.phase)
+        assertTrue(s.complete)
         assertEquals(3, s.completedHoles.size)
         assertNotNull(RoundEngine.toRound(s, 10L).finishedAtMs)
     }
@@ -385,6 +388,106 @@ class RoundEngineTest {
         assertEquals(4, s.puttSuggestion)
         s = RoundEngine.finishHole(s, 1)
         assertEquals(4, s.puttSuggestion) // (6 + 1) / 2 = 3.5, rounds to 4
+    }
+
+    @Test
+    fun theHoleBeingPlayedCanBeScoredFromAnywhere() {
+        val farAway = RoundEngine.onPosition(start(), north(tee, 3_000.0))
+
+        val scored = RoundEngine.editHoleScore(farAway, holeRef = 1, shotCount = 4, putts = 2)
+
+        assertEquals(6, scored.completedHoles.single().strokes)
+        assertEquals(2, scored.currentHole.ref)
+    }
+
+    @Test
+    fun aSwingCountsForTheHoleInPlayWhereverThePlayerStands() {
+        // Hole 1's ball ends up in hole 2's fairway, and the next swing is there.
+        val onHoleTwoGround = LatLng(tee.lat, tee.lon + 0.01)
+        val atHoleTwo = RoundEngine.onPosition(start(), onHoleTwoGround)
+
+        val swung = RoundEngine.onSwingDetected(atHoleTwo, onHoleTwoGround, 1_000L)
+
+        assertEquals(1, swung.currentHole.ref)
+        assertEquals(1, swung.pendingSwings.size)
+    }
+
+    @Test
+    fun aSwingCountsForTheHoleTheRoundWasMovedTo() {
+        val movedOn = RoundEngine.onPosition(RoundEngine.goToHole(start(), 3), tee)
+
+        val swung = RoundEngine.onSwingDetected(movedOn, tee, 1_000L)
+
+        assertEquals(3, swung.currentHole.ref)
+        assertEquals(1, swung.pendingSwings.size)
+    }
+
+    @Test
+    fun aHoleWithAScoreNeverTakesASwing() {
+        val onHoleTwo = RoundEngine.finishHole(atTheGreen(), putts = 2)
+        val backAtHoleOne = RoundEngine.onPosition(onHoleTwo, tee)
+
+        val swung = RoundEngine.onSwingDetected(backAtHoleOne, tee, 1_000L)
+
+        assertEquals(2, swung.currentHole.ref)
+    }
+
+    @Test
+    fun aSwingOffTheGreenCountsEvenAfterTheGreenWasMarked() {
+        val marked = RoundEngine.markOnGreen(RoundEngine.onPosition(start(), tee))
+
+        val swung = RoundEngine.onSwingDetected(marked, tee, 1_000L)
+
+        assertEquals(1, swung.pendingSwings.size)
+    }
+
+    @Test
+    fun theRoundIsOverOnlyWhenEnded() {
+        assertFalse(start().complete)
+        assertTrue(RoundEngine.endRound(start()).complete)
+    }
+
+    @Test
+    fun theBallMarkedByThePlayerEndsTheLastShotThere() {
+        val firstShot = RoundEngine.confirmShot(RoundEngine.onSwingDetected(RoundEngine.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+        val ball = north(tee, 150.0)
+
+        val marked = RoundEngine.markBallHere(RoundEngine.onPosition(firstShot, ball))
+
+        assertEquals(164, marked.shots.single().distanceYards)
+        // A shot after it measures from its own start, and the mark was for the one before.
+        val next = RoundEngine.confirmShot(RoundEngine.onSwingDetected(marked, ball, 2_000L), "pw", ShotRating.Good)
+        assertEquals(null, next.ballAt)
+        assertEquals(164, next.shots.first().distanceYards)
+    }
+
+    @Test
+    fun theBallCantBeMarkedWithoutAShotOrWithASwingWaiting() {
+        assertEquals(null, RoundEngine.markBallHere(RoundEngine.onPosition(start(), tee)).ballAt)
+        val waiting = RoundEngine.onSwingDetected(RoundEngine.confirmShot(RoundEngine.onSwingDetected(RoundEngine.onPosition(start(), tee), tee, 1L), "driver", ShotRating.Good), tee, 2L)
+        assertEquals(null, RoundEngine.markBallHere(waiting).ballAt)
+    }
+
+    @Test
+    fun deletingAShotRenumbersTheRest() {
+        var s = RoundEngine.onPosition(start(), tee)
+        for (i in 1..3) s = RoundEngine.confirmShot(RoundEngine.onSwingDetected(s, north(tee, i * 50.0), i * 1_000L), "7i", ShotRating.Good)
+
+        val deleted = RoundEngine.deleteShot(s, strokeNumber = 2)
+
+        assertEquals(listOf(1, 2), deleted.shots.map { it.strokeNumber })
+        assertEquals(north(tee, 150.0), deleted.shots.last().from)
+        assertEquals(s, RoundEngine.deleteShot(s, strokeNumber = 9))
+    }
+
+    @Test
+    fun aWaitingSwingCanBeDeleted() {
+        val s = RoundEngine.onSwingDetected(RoundEngine.onSwingDetected(RoundEngine.onPosition(start(), tee), tee, 1L), tee, 2L)
+
+        val deleted = RoundEngine.deletePendingSwing(s, index = 1)
+
+        assertEquals(listOf(1L), deleted.pendingSwings.map { it.timestampMs })
+        assertEquals(s, RoundEngine.deletePendingSwing(s, index = 5))
     }
 }
 
