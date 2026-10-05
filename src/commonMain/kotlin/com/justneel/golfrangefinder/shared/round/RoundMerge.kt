@@ -26,7 +26,7 @@ enum class Device { Phone, Watch }
  *
  * The rule is simple on purpose. One copy wins as a whole, and nothing is mixed between copies:
  * 1. The copy that is further along wins. A finished round is furthest. Otherwise it's the later hole, or, on the
- *    same hole, the one that reached the green. If the watch finished a hole while the phone was out of reach, the
+ *    same hole, the one with more holes scored. If the watch finished a hole while the phone was out of reach, the
  *    phone's edits to that hole don't undo it.
  * 2. If both are at the same point, the higher [RevisionInfo.revision] wins.
  * 3. If the revisions match, the later [RevisionInfo.updatedAtMs] wins.
@@ -43,14 +43,12 @@ object RoundMerge {
 
     /**
      * Takes the other device's copy of the round into [local]. Returns [local] itself if it wins, so callers can tell
-     * that nothing changed. If [remote] wins, the result is the remote round, with the player's position kept
-     * because a snapshot doesn't carry one. Returns [local] if [remote] doesn't fit the course.
+     * that nothing changed. If [remote] wins, the result is the remote round. Returns [local] if [remote] doesn't fit the course.
      */
     fun applyRemote(local: RoundState, remote: RoundSnapshot): RoundState {
         val localSnapshot = RoundEngine.snapshot(local)
         if (merge(localSnapshot, remote) === localSnapshot) return local
-        val restored = RoundEngine.restore(local.course, remote) ?: return local
-        return restored.copy(position = local.position)
+        return RoundEngine.restore(local.course, remote) ?: local
     }
 
     /**
@@ -89,7 +87,7 @@ object RoundMerge {
         return a.revisionInfo.editedBy.compareTo(b.revisionInfo.editedBy)
     }
 
-    /** A finished round wins over any other copy. Otherwise a copy grows with every hole and with reaching the green. */
+    /** A finished round wins over any other copy. Otherwise a copy grows with every hole played and every score saved. */
     private fun progress(snapshot: RoundSnapshot): Int =
-        if (snapshot.complete) Int.MAX_VALUE else snapshot.holeIndex * 2 + if (snapshot.greenEntry != null) 1 else 0
+        if (snapshot.complete) Int.MAX_VALUE else snapshot.holeIndex * 1000 + snapshot.completedHoles.size
 }
