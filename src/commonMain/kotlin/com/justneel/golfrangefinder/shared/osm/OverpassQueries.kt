@@ -49,41 +49,17 @@ object OverpassQueries {
           node["amenity"]($area);
     """.trimIndent()
 
-    /** The county areas to search, as an Overpass `area` set called `.region`. [bbox] keeps the name search inside the right state. */
-    private fun regionArea(counties: List<String>, bbox: String): String =
-        """area["boundary"="administrative"]["admin_level"="6"]["name"~"^(${counties.joinToString("|")})( County)?${'$'}"]($bbox)->.region;"""
-
-    /**
-     * One request for a whole region: every golf course, with its outline, and everything inside every course.
-     * Features aren't labelled with their course, so the response is split afterwards by where each one lies.
-     */
-    fun fetchRegion(counties: List<String>, bbox: String): String = """
-        [out:json][timeout:900][maxsize:2147483648];
-        ${regionArea(counties, bbox)}
-        (
-          way["leisure"="golf_course"](area.region);
-          relation["leisure"="golf_course"](area.region);
-        )->.courses;
-        .courses map_to_area->.areas;
-        (
-          .courses;
-          ${everythingIn("area.areas")}
-        );
-        out geom;
-    """.trimIndent()
-
-    /** The courses in a region, with tags and a center point, for fetching them one at a time. */
-    fun fetchCourseList(counties: List<String>, bbox: String): String = """
+    /** The golf courses whose outline touches a rectangle, with tags and a center point. A cheap list, to decide which courses to fetch. */
+    fun courseListInBox(south: Double, west: Double, north: Double, east: Double): String = """
         [out:json][timeout:180];
-        ${regionArea(counties, bbox)}
         (
-          way["leisure"="golf_course"](area.region);
-          relation["leisure"="golf_course"](area.region);
+          way["leisure"="golf_course"]($south,$west,$north,$east);
+          relation["leisure"="golf_course"]($south,$west,$north,$east);
         );
         out tags center;
     """.trimIndent()
 
-    /** One course and everything inside it, for when the whole-region request is too big for the Overpass server. */
+    /** One course and everything inside it: the only thing the fetch fetches for a course. */
     fun fetchCourse(courseId: Long, osmType: String): String = """
         [out:json][timeout:300];
         $osmType($courseId)->.course;
