@@ -115,6 +115,23 @@ data class Hole(
     }
 
     /**
+     * True when a tap at [spot] could be a request to measure from [player]: on or near the hole's ground
+     * ([MEASURE_MAX_OFF_COURSE_METERS]), and not well behind the player, away from the green ([MEASURE_MAX_BEHIND_METERS]).
+     * A tap in the trees well past the edge of the fairway isn't a request to measure there.
+     */
+    fun isWorthMeasuringTo(player: LatLng, spot: LatLng): Boolean {
+        if (distanceFromPlayMeters(spot) > MEASURE_MAX_OFF_COURSE_METERS) return false
+        // "Behind" is away from the green, measured along the line from the player to it.
+        val green = pin ?: green?.let(Geo::centroid) ?: line.last()
+        val toGreen = Geo.toLocal(player, green)
+        val toSpot = Geo.toLocal(player, spot)
+        val length = kotlin.math.hypot(toGreen.x, toGreen.y)
+        if (length < 1.0) return true
+        val along = (toSpot.x * toGreen.x + toSpot.y * toGreen.y) / length
+        return along >= -MEASURE_MAX_BEHIND_METERS
+    }
+
+    /**
      * How far [p] is from the green, in meters: zero on it. With no mapped green, it's the distance to the end of the
      * hole line, which stands in for the green.
      */
@@ -145,5 +162,13 @@ data class Hole(
             val outBearing = Geo.bearingDegrees(line[i], line[i + 1])
             abs(Geo.angleDeltaDegrees(inBearing, outBearing)) > thresholdDegrees
         }.map { line[it] }
+    }
+
+    companion object {
+        /** A tap farther than this from the hole's own ground, meaning its line of play, fairways, green, hazards, and tees, isn't a place to measure to. */
+        const val MEASURE_MAX_OFF_COURSE_METERS = 25.0
+
+        /** A tap farther than this behind the player, away from the green, isn't a place to measure to. */
+        const val MEASURE_MAX_BEHIND_METERS = 30.0
     }
 }
