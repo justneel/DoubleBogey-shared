@@ -1,6 +1,5 @@
 package com.justneel.golfrangefinder.shared.api
 
-import com.justneel.golfrangefinder.shared.imagery.HOLE_IMAGERY_ZOOM
 import com.justneel.golfrangefinder.shared.model.Course
 import com.justneel.golfrangefinder.shared.model.CourseJson
 import com.justneel.golfrangefinder.shared.scorecard.Scorecard
@@ -9,7 +8,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
@@ -20,9 +18,6 @@ import kotlinx.serialization.json.Json
 class ApiException(val status: Int, message: String, val code: String? = null) : Exception(message) {
     val isCourseNotMapped: Boolean get() = code == ERROR_COURSE_NOT_MAPPED
 }
-
-/** An imagery image from the server and where it sits on the map. */
-class MosaicImage(val jpeg: ByteArray, val info: MosaicInfoDto)
 
 /**
  * Talks to the backend server. The phone uses this to find and download courses.
@@ -62,24 +57,6 @@ class GolfApiClient(
     suspend fun scorecard(courseId: Long): Scorecard =
         decode(Scorecard.serializer(), get("/v1/courses/$courseId/scorecard").text())
 
-    /**
-     * An image of the course, or of one hole when [holeNumber] is given. The server may use a lower [zoom] than asked
-     * for if the image would be too big. [MosaicImage.info] says what it used, and where the image sits.
-     */
-    suspend fun mosaic(courseId: Long, zoom: Int = 18, holeNumber: Int? = null, marginMeters: Double? = null): MosaicImage {
-        val response = get("/v1/courses/$courseId/imagery/mosaic.jpg") {
-            parameter("zoom", zoom)
-            holeNumber?.let { parameter("hole", it) }
-            marginMeters?.let { parameter("marginMeters", it) }
-        }
-        val header = response.headers[MOSAIC_INFO_HEADER]
-            ?: throw ApiException(200, "The server's answer didn't say where the image sits.")
-        return MosaicImage(response.bytes(), decode(MosaicInfoDto.serializer(), header))
-    }
-
-    /** The image the apps draw behind hole [holeRef]: the finest zoom, over the hole and a margin around it. */
-    suspend fun holeImagery(courseId: Long, holeRef: Int): MosaicImage = mosaic(courseId, zoom = HOLE_IMAGERY_ZOOM, holeNumber = holeRef)
-
     // --- Plumbing ---
 
     private suspend fun get(path: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
@@ -95,7 +72,6 @@ class GolfApiClient(
     }
 
     private suspend fun HttpResponse.text() = bodyAsText()
-    private suspend fun HttpResponse.bytes() = bodyAsBytes()
 
     private fun <T> decode(serializer: kotlinx.serialization.KSerializer<T>, text: String): T = try {
         json.decodeFromString(serializer, text)

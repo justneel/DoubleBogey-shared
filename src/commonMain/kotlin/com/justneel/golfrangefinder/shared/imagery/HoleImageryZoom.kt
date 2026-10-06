@@ -8,7 +8,7 @@ const val HOLE_IMAGERY_ZOOM = 19
 
 /**
  * The zoom of the image of the whole course, which the phone draws behind the hole images so a walk between holes has
- * a map under it. It's coarser than a hole image: a pixel is about half a meter. The server lowers it for a large course.
+ * a map under it. It's coarser than a hole image: a pixel is about half a meter. A large course is drawn at a lower zoom, so the image stays a manageable size.
  */
 const val OVERVIEW_IMAGERY_ZOOM = 18
 
