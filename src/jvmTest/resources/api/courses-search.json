@@ -1,0 +1,14 @@
+[
+ {
+  "id": 31345297,
+  "name": "Buchanan Fields Golf Course",
+  "center": {
+   "lat": 37.9795,
+   "lon": -122.0617
+  },
+  "holeCount": 9,
+  "hasScorecard": true,
+  "mapped": true,
+  "distanceMeters": null
+ }
+]

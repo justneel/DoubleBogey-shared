@@ -1,0 +1,142 @@
+{
+ "courseId": 31345297,
+ "tees": [
+  {
+   "id": "blue",
+   "name": "Blue",
+   "rating": 29.6,
+   "slope": 83,
+   "totalYards": 1982,
+   "gender": null,
+   "par": null
+  },
+  {
+   "id": "white",
+   "name": "White",
+   "rating": 29.1,
+   "slope": 81,
+   "totalYards": 1811,
+   "gender": null,
+   "par": null
+  },
+  {
+   "id": "red",
+   "name": "Red",
+   "rating": 28,
+   "slope": 83,
+   "totalYards": 1545,
+   "gender": null,
+   "par": null
+  }
+ ],
+ "holes": [
+  {
+   "hole": 1,
+   "par": 4,
+   "handicap": null,
+   "osmRef": 1,
+   "parByTee": {},
+   "yards": {
+    "blue": 290,
+    "white": 270,
+    "red": 220
+   }
+  },
+  {
+   "hole": 2,
+   "par": 3,
+   "handicap": null,
+   "osmRef": 2,
+   "parByTee": {},
+   "yards": {
+    "blue": 156,
+    "white": 142,
+    "red": 111
+   }
+  },
+  {
+   "hole": 3,
+   "par": 3,
+   "handicap": null,
+   "osmRef": 3,
+   "parByTee": {},
+   "yards": {
+    "blue": 160,
+    "white": 135,
+    "red": 100
+   }
+  },
+  {
+   "hole": 4,
+   "par": 4,
+   "handicap": null,
+   "osmRef": 4,
+   "parByTee": {},
+   "yards": {
+    "blue": 298,
+    "white": 282,
+    "red": 261
+   }
+  },
+  {
+   "hole": 5,
+   "par": 3,
+   "handicap": null,
+   "osmRef": 5,
+   "parByTee": {},
+   "yards": {
+    "blue": 142,
+    "white": 117,
+    "red": 85
+   }
+  },
+  {
+   "hole": 6,
+   "par": 3,
+   "handicap": null,
+   "osmRef": 6,
+   "parByTee": {},
+   "yards": {
+    "blue": 144,
+    "white": 122,
+    "red": 104
+   }
+  },
+  {
+   "hole": 7,
+   "par": 3,
+   "handicap": null,
+   "osmRef": 7,
+   "parByTee": {},
+   "yards": {
+    "blue": 162,
+    "white": 143,
+    "red": 128
+   }
+  },
+  {
+   "hole": 8,
+   "par": 4,
+   "handicap": null,
+   "osmRef": 8,
+   "parByTee": {},
+   "yards": {
+    "blue": 294,
+    "white": 279,
+    "red": 258
+   }
+  },
+  {
+   "hole": 9,
+   "par": 4,
+   "handicap": null,
+   "osmRef": 9,
+   "parByTee": {},
+   "yards": {
+    "blue": 336,
+    "white": 321,
+    "red": 278
+   }
+  }
+ ]
+}
