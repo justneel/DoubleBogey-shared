@@ -39,6 +39,12 @@ object SyncPaths {
     const val DEBUG_POSITION = "/debug/position"
 
     /**
+     * Debug builds only: the watch sends its motion readings around a swing, with a label, so the phone keeps them
+     * for tuning the swing detector. A message, not a data item. Release builds neither send nor read it.
+     */
+    const val DEBUG_SWING_DATA = "/debug/swing-data"
+
+    /**
      * The capability the watch app declares in `wear/src/main/res/values/wear.xml`. A phone that finds a reachable node
      * with it knows the watch is connected and has the app, which a paired watch alone doesn't say.
      */
