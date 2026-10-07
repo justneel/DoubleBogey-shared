@@ -8,6 +8,10 @@ enum class ClubCategory { Woods, Hybrids, Irons, Putter }
  * The IDs match the ones shots already use, so a club added here lines up with earlier rounds.
  */
 object ClubCatalog {
+    const val DRIVER_ID = "driver"
+    const val PUTTER_ID = "putter"
+    const val SAND_WEDGE_ID = "sw"
+
     private class Entry(val category: ClubCategory, val club: Club)
 
     private val entries: List<Entry> = buildList {

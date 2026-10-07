@@ -49,8 +49,16 @@ class ClubLogicTest {
 
     @Test
     fun suggestsTheClubClosestToTheDistance() {
-        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 148)?.id)
-        assertEquals("driver", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 300)?.id)
+        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 148, firstShotOfHole = true, nearBunker = false)?.id)
+        assertEquals("driver", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 300, firstShotOfHole = true, nearBunker = false)?.id)
+        // Only the first shot of a hole can be a driver, however far the green is.
+        assertEquals("3w", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 300, firstShotOfHole = false, nearBunker = false)?.id)
+        // The putter is never suggested, even for a short shot.
+        val withPutter = ClubBag(ClubBag.Default.clubs + com.justneel.golfrangefinder.shared.club.ClubCatalog.find("putter")!!)
+        assertEquals("gw", ClubSuggester.suggest(withPutter, emptyMap(), 30, firstShotOfHole = false, nearBunker = false)?.id)
+        // The sand wedge is only for a bunker, or close to one.
+        assertEquals("gw", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 90, firstShotOfHole = false, nearBunker = false)?.id)
+        assertEquals("sw", ClubSuggester.suggest(ClubBag.Default, emptyMap(), 90, firstShotOfHole = false, nearBunker = true)?.id)
     }
 
     @Test
@@ -59,7 +67,7 @@ class ClubLogicTest {
             listOf(shot("7i", ShotRating.Good, 120), shot("7i", ShotRating.Bad, 60)),
         )
         // This player's 7 iron goes 120, so a 120-yard shot calls for it, ahead of the pitching wedge.
-        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, stats, 120)?.id)
+        assertEquals("7i", ClubSuggester.suggest(ClubBag.Default, stats, 120, firstShotOfHole = false, nearBunker = false)?.id)
     }
 
     @Test

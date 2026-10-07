@@ -12,7 +12,9 @@ import com.justneel.golfrangefinder.shared.round.Shot
 import com.justneel.golfrangefinder.shared.round.ShotRating
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ClubCatalogTest {
     @Test
@@ -27,6 +29,21 @@ class ClubCatalogTest {
     fun clubIdsAreUnique() {
         val ids = ClubCategory.entries.flatMap { ClubCatalog.clubs(it) }.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun aSpotInOrBesideABunkerIsNearOneAndAFarSpotIsNot() {
+        val center = LatLng(37.98, -122.06)
+        fun box(c: LatLng, meters: Double) = listOf(
+            LatLng(c.lat - meters / 111_195.0, c.lon - meters / 88_000.0), LatLng(c.lat - meters / 111_195.0, c.lon + meters / 88_000.0),
+            LatLng(c.lat + meters / 111_195.0, c.lon + meters / 88_000.0), LatLng(c.lat + meters / 111_195.0, c.lon - meters / 88_000.0),
+        )
+        val hole = com.justneel.golfrangefinder.shared.model.Hole(1, listOf(center, LatLng(center.lat + 0.003, center.lon)), bunkers = listOf(box(center, 5.0)))
+
+        assertTrue(hole.isNearBunker(center, 10.0))
+        assertTrue(hole.isNearBunker(LatLng(center.lat + 12.0 / 111_195.0, center.lon), 10.0))
+        assertFalse(hole.isNearBunker(LatLng(center.lat + 40.0 / 111_195.0, center.lon), 10.0))
+        assertFalse(com.justneel.golfrangefinder.shared.model.Hole(1, listOf(center, center)).isNearBunker(center, 10.0))
     }
 
     @Test

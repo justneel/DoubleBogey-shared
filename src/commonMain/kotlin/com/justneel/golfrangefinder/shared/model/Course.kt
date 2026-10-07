@@ -83,6 +83,14 @@ data class Hole(
         return minOf(lineDistance, outlineDistance ?: Double.MAX_VALUE)
     }
 
+    /** How far [p] is from the nearest bunker, in meters: zero inside one. Null when the hole has no mapped bunkers. */
+    fun distanceToBunkerMeters(p: LatLng): Double? = bunkers.filter { it.size >= 3 }.minOfOrNull { ring ->
+        if (Geo.contains(ring, p)) 0.0 else Geo.distanceToPolylineMeters(p, ring + ring.first())
+    }
+
+    /** True when [p] is in a bunker or within [withinMeters] of one. */
+    fun isNearBunker(p: LatLng, withinMeters: Double): Boolean = distanceToBunkerMeters(p)?.let { it <= withinMeters } == true
+
     /**
      * A par guessed from the length, using the usual guideline: up to 250 yards is a par 3, up to 470 a par 4,
      * and longer a par 5. It's only a guess, because par also depends on the course.

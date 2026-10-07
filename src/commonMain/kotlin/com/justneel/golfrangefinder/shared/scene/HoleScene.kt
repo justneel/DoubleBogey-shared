@@ -105,6 +105,9 @@ data class HoleScene(
     val player: ScreenPoint,
     /** The line of play from the player to the green. */
     val line: List<ScreenPoint>,
+    /** Where the hole starts and ends, wherever the player is. They're fixed to the course, so something laid out from them, such as mowing stripes, stays put as the player walks. */
+    val teePoint: ScreenPoint,
+    val greenPoint: ScreenPoint,
     val green: List<ScreenPoint>?,
     val pin: ScreenPoint?,
     val fairways: List<List<ScreenPoint>>,
@@ -288,6 +291,8 @@ object HoleLayout {
             height = frame.height,
             player = toScreen(player),
             line = remaining.map(::toScreen),
+            teePoint = toScreen(hole.line.first()),
+            greenPoint = toScreen(hole.line.last()),
             green = green?.map(::toScreen),
             pin = hole.pin?.let(::toScreen),
             fairways = hole.fairways.map { ring -> ring.map(::toScreen) },

@@ -1,5 +1,6 @@
 package com.justneel.golfrangefinder.shared
 
+import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.model.Hole
 import com.justneel.golfrangefinder.shared.scene.HoleLayout
@@ -142,6 +143,20 @@ class GreensideHazardTest {
 
     private val greenCenter = north(tee, 250.0)
     private val green = box(east(north(tee, 245.0), -8.0), 16.0, 10.0)
+
+    @Test
+    fun theTeeAndGreenPointsStayOnTheirPlaceOnTheCourseWhereverThePlayerStands() {
+        val hole = Hole(1, listOf(tee, north(tee, 300.0)))
+        val early = HoleLayout.build(hole, north(tee, 20.0))
+        val late = HoleLayout.build(hole, north(tee, 200.0))
+
+        for (scene in listOf(early, late)) {
+            val teeBack = scene.placement.toLatLng(scene.teePoint)
+            val greenBack = scene.placement.toLatLng(scene.greenPoint)
+            assertTrue(Geo.distanceMeters(teeBack, hole.line.first()) < 0.5)
+            assertTrue(Geo.distanceMeters(greenBack, hole.line.last()) < 0.5)
+        }
+    }
 
     @Test
     fun aBunkerBesideTheGreenIsFlaggedAndADistantOneIsNot() {
