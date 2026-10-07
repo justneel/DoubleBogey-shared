@@ -22,6 +22,7 @@ class SyncPathsTest {
     fun watchSettingsSurviveJson() {
         assertEquals(WatchSettings(rateHits = false), WatchSettings.fromJson(WatchSettings(rateHits = false).toJson()))
         assertEquals(WatchSettings(recordSwingData = true), WatchSettings.fromJson(WatchSettings(recordSwingData = true).toJson()))
+        assertEquals(WatchSettings(simulateLocation = true), WatchSettings.fromJson(WatchSettings(simulateLocation = true).toJson()))
         assertEquals(WatchSettings(), WatchSettings.fromJson("{}"))
         assertEquals(null, WatchSettings.fromJson("not json"))
         assertTrue(SyncPaths.isSettings(SyncPaths.SETTINGS))

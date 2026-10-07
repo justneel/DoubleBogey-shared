@@ -76,11 +76,14 @@ data class SceneFrame(
     val mapBottom: Double,
 ) {
     companion object {
-        /** The round watch screen: a 200-unit square, with room for text at the top and bottom. */
-        val Watch = SceneFrame(width = 200.0, height = 200.0, mapLeft = 16.0, mapTop = 46.0, mapRight = 184.0, mapBottom = 176.0)
+        /**
+         * The round watch screen: a 200-unit square. The map sits to the right, with room on the left for a short list
+         * (the hole, the par, the shot), and room at the top for the time and at the bottom for the dots that show the page.
+         */
+        val Watch = SceneFrame(width = 200.0, height = 200.0, mapLeft = 62.0, mapTop = 34.0, mapRight = 190.0, mapBottom = 176.0)
 
-        /** The watch's walk to the next tee: a 200-unit square, with more room for text than [Watch]. */
-        val WatchWalk = SceneFrame(width = 200.0, height = 200.0, mapLeft = 24.0, mapTop = 52.0, mapRight = 176.0, mapBottom = 168.0)
+        /** The watch's walk to the next tee: like [Watch], with more room at the bottom for the advice on where to turn. */
+        val WatchWalk = SceneFrame(width = 200.0, height = 200.0, mapLeft = 64.0, mapTop = 40.0, mapRight = 188.0, mapBottom = 164.0)
 
         /**
          * A rectangular screen with the map filling all of it except a [margin] around the edge. Keep [width] at 200

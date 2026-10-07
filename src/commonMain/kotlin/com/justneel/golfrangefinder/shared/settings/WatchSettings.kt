@@ -10,11 +10,14 @@ data class WatchSettings(
     val rateHits: Boolean = true,
     /** Debug builds only: record the watch's motion readings around each swing and send them to the phone. */
     val recordSwingData: Boolean = false,
+    /** Debug builds only: the watch follows the phone's virtual player instead of reading its own GPS and compass. */
+    val simulateLocation: Boolean = false,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
+        // Every field is written, even at its default, so a setting that goes back to its default is still a change the watch hears about.
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun fromJson(text: String): WatchSettings? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
     }
