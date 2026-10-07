@@ -129,3 +129,67 @@ class TeeBoxParserTest {
         assertEquals(1, course.holes.first { it.ref == 1 }.tees.size)
     }
 }
+
+class FairwayAssignmentTest {
+    // Hole 1 runs north from 37.000. Hole 2 runs north from 37.010, 100 m east. Hole 3 is a par 3 at 37.020.
+    private fun hole(ref: Int, lat: Double, lon: Double, length: Double) =
+        """{"type":"way","id":$ref,"tags":{"golf":"hole","ref":"$ref"},"geometry":[{"lat":$lat,"lon":$lon},{"lat":${lat + length},"lon":$lon}]}"""
+
+    private fun ring(south: Double, north: Double, west: Double, east: Double) =
+        """[{"lat":$south,"lon":$west},{"lat":$south,"lon":$east},{"lat":$north,"lon":$east},{"lat":$north,"lon":$west},{"lat":$south,"lon":$west}]"""
+
+    private val holes = listOf(hole(1, 37.000, -122.0000, 0.003), hole(2, 37.010, -121.9989, 0.003), hole(3, 37.020, -122.0000, 0.001))
+
+    private fun parse(vararg features: String) =
+        OsmCourseParser.parse("""{"elements":[${(holes + features).joinToString(",")}]}""", 99L)
+
+    @Test
+    fun aFairwayWayWithNoRefGoesToTheHoleWhoseLineRunsThroughIt() {
+        val course = parse("""{"type":"way","id":10,"tags":{"golf":"fairway"},"geometry":${ring(37.0003, 37.0027, -122.0003, -121.9997)}}""")
+        assertEquals(1, course.holes.first { it.ref == 1 }.fairways.size)
+        assertEquals(0, course.holes.first { it.ref == 2 }.fairways.size)
+    }
+
+    @Test
+    fun aFairwayRelationWithNoRefIsAssignedTheSameWay() {
+        val course = parse(
+            """{"type":"relation","id":11,"tags":{"golf":"fairway","type":"multipolygon"},"members":[
+                {"type":"way","ref":5,"role":"outer","geometry":${ring(37.0103, 37.0127, -121.9992, -121.9986)}}]}""",
+        )
+        assertEquals(1, course.holes.first { it.ref == 2 }.fairways.size)
+        assertEquals(0, course.holes.first { it.ref == 1 }.fairways.size)
+    }
+
+    @Test
+    fun aFairwaysRefTagStillWins() {
+        val course = parse("""{"type":"way","id":12,"tags":{"golf":"fairway","ref":"2"},"geometry":${ring(37.0003, 37.0027, -122.0003, -121.9997)}}""")
+        assertEquals(1, course.holes.first { it.ref == 2 }.fairways.size)
+        assertEquals(0, course.holes.first { it.ref == 1 }.fairways.size)
+    }
+
+    @Test
+    fun aFairwayBesideAHoleLineGoesToTheNearestHole() {
+        // A strip 20 m east of hole 1's line that the line never enters.
+        val course = parse("""{"type":"way","id":13,"tags":{"golf":"fairway"},"geometry":${ring(37.0005, 37.0025, -121.99980, -121.99970)}}""")
+        assertEquals(1, course.holes.first { it.ref == 1 }.fairways.size)
+        assertEquals(0, course.holes.first { it.ref == 2 }.fairways.size)
+    }
+
+    @Test
+    fun aFairwayFarFromEveryHoleIsLeftOut() {
+        val course = parse("""{"type":"way","id":14,"tags":{"golf":"fairway"},"geometry":${ring(37.5, 37.501, -122.0, -121.999)}}""")
+        assertEquals(0, course.holes.sumOf { it.fairways.size })
+    }
+
+    @Test
+    fun oneFairwayCanServeTwoHolesWhoseLinesBothRunThroughIt() {
+        // Two holes whose lines run side by side through the same wide fairway.
+        val shared = OsmCourseParser.parse(
+            """{"elements":[${hole(1, 37.000, -122.0000, 0.003)},${hole(2, 37.0005, -121.99995, 0.0025)},
+                {"type":"way","id":15,"tags":{"golf":"fairway"},"geometry":${ring(37.0003, 37.0027, -122.0003, -121.9996)}}]}""",
+            99L,
+        )
+        assertEquals(1, shared.holes.first { it.ref == 1 }.fairways.size)
+        assertEquals(1, shared.holes.first { it.ref == 2 }.fairways.size)
+    }
+}

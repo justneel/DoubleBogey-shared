@@ -17,6 +17,12 @@ object OsmCourseParser {
     /** How close a tee box with no `ref` must be to a hole's first point to belong to it. */
     private const val MAX_TEE_DISTANCE_M = 60.0
 
+    /** A fairway with no `ref` belongs to every hole whose line runs through it for at least this share of the line. */
+    private const val MIN_FAIRWAY_SHARE = 0.25
+
+    /** How far apart the points are that we test along a hole line to see how much of it a fairway covers. */
+    private const val FAIRWAY_SAMPLE_M = 8.0
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Parses the raw JSON text of an Overpass response (requested with `out geom`). */
@@ -55,7 +61,7 @@ object OsmCourseParser {
                 line = line,
                 green = green,
                 pin = pin,
-                fairways = fairways.filter { it.ref == ref }.map { it.ring },
+                fairways = fairways.filter { fairwayBelongsTo(ref, line, it, holeLines) }.map { it.ring },
                 bunkers = bunkers.nearest(ref, holeLines),
                 water = water.nearest(ref, holeLines),
                 par = par,
@@ -95,16 +101,52 @@ object OsmCourseParser {
     private class FairwayOutline(val ref: Int?, val ring: List<LatLng>)
 
     /**
-     * Reads fairways from multipolygon relations. Only the first outer ring of each relation is used,
-     * and inner rings are ignored. Fairways are matched to holes by their `ref` tag.
+     * Reads fairways from closed ways and from multipolygon relations. For a relation, only the first outer ring is
+     * used and inner rings are ignored. Mappers rarely give a fairway a `ref`, so [fairwayBelongsTo] works out which
+     * hole it belongs to from where the hole lines run.
      */
-    private fun List<OverpassElement>.fairwayOutlines(): List<FairwayOutline> =
-        filter { it.type == "relation" && it.tags["golf"] == "fairway" }
-            .mapNotNull { rel ->
-                val outer = rel.members.orEmpty().firstOrNull { it.role == "outer" && it.geometry != null }
-                    ?: return@mapNotNull null
-                FairwayOutline(rel.tags["ref"]?.toIntOrNull(), outer.geometry!!.map { it.toLatLng() })
+    private fun List<OverpassElement>.fairwayOutlines(): List<FairwayOutline> {
+        val ways = filter { it.type == "way" && it.tags["golf"] == "fairway" }.mapNotNull { way ->
+            way.geometry?.map { it.toLatLng() }?.takeIf { it.size >= 3 }?.let { FairwayOutline(way.tags["ref"]?.toIntOrNull(), it) }
+        }
+        val relations = filter { it.type == "relation" && it.tags["golf"] == "fairway" }.mapNotNull { rel ->
+            val outer = rel.members.orEmpty().firstOrNull { it.role == "outer" && it.geometry != null } ?: return@mapNotNull null
+            FairwayOutline(rel.tags["ref"]?.toIntOrNull(), outer.geometry!!.map { it.toLatLng() }.takeIf { it.size >= 3 } ?: return@mapNotNull null)
+        }
+        return ways + relations
+    }
+
+    /**
+     * A fairway belongs to the hole in its `ref` tag. Without one, it belongs to each hole whose line runs through it
+     * for at least [MIN_FAIRWAY_SHARE] of its length. If no hole's line does (a fairway beside the line, or a short hole
+     * that only clips it), it goes to the nearest hole line, as hazards do.
+     */
+    private fun fairwayBelongsTo(
+        holeRef: Int,
+        line: List<LatLng>,
+        fairway: FairwayOutline,
+        holeLines: List<Pair<Int, List<LatLng>>>,
+    ): Boolean {
+        if (fairway.ref != null) return fairway.ref == holeRef
+        if (insideShare(line, fairway.ring) >= MIN_FAIRWAY_SHARE) return true
+        val anyHoleRunsThrough = holeLines.any { (_, other) -> insideShare(other, fairway.ring) >= MIN_FAIRWAY_SHARE }
+        return !anyHoleRunsThrough && listOf(fairway.ring).nearest(holeRef, holeLines).isNotEmpty()
+    }
+
+    /** The share (0 to 1) of [line], tested every [FAIRWAY_SAMPLE_M], that lies inside [ring]. */
+    private fun insideShare(line: List<LatLng>, ring: List<LatLng>): Double {
+        var tested = 0
+        var inside = 0
+        for ((a, b) in line.zipWithNext()) {
+            val steps = maxOf(1, (Geo.distanceMeters(a, b) / FAIRWAY_SAMPLE_M).toInt())
+            for (i in 0 until steps) {
+                val t = i.toDouble() / steps
+                tested++
+                if (Geo.contains(ring, LatLng(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t))) inside++
             }
+        }
+        return if (tested == 0) 0.0 else inside.toDouble() / tested
+    }
 
     private fun OverpassPoint.toLatLng() = LatLng(lat, lon)
 }
