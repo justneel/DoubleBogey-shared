@@ -188,25 +188,40 @@ class RoundMergeTest {
         assertSame(ended, HoleTracker.endRound(ended))
     }
 
+    /** The same course with a par on each hole, as a scorecard gives it. */
+    private val parredCourse = Course(1, "Test", listOf(hole(1).copy(par = 4), hole(2).copy(par = 3), hole(3).copy(par = 5)))
+
     @Test
     fun aScoredHoleRemembersItsPar() {
-        val atTheGreen = HoleTracker.markOnGreen(HoleTracker.onPosition(LiveRound(RoundEngine.start(course, 1, "r1", 0L)), tee))
+        val atTheGreen = HoleTracker.markOnGreen(HoleTracker.onPosition(LiveRound(RoundEngine.start(parredCourse, 1, "r1", 0L)), tee))
         val scored = HoleTracker.finishHole(atTheGreen, putts = 2)
 
-        assertEquals(course.holes.first().effectivePar, scored.round.completedHoles.single().par)
+        assertEquals(4, scored.round.completedHoles.single().par)
     }
 
     @Test
     fun aRoundReadsItsScoreAgainstPar() {
-        val started = RoundEngine.start(course, 1, "r1", 0L)
+        val started = RoundEngine.start(parredCourse, 1, "r1", 0L)
         val scored = RoundEngine.finishHole(started, putts = 6)
 
         val round = RoundEngine.toRound(scored, finishedAtMs = 1L)
 
         assertEquals(6, round.totalStrokes)
-        assertEquals(course.holes.first().effectivePar, round.totalPar)
-        assertEquals(6 - course.holes.first().effectivePar, round.scoreToPar)
+        assertEquals(4, round.totalPar)
+        assertEquals(2, round.scoreToPar)
         assertEquals(6, round.totalPutts)
+    }
+
+    @Test
+    fun aHoleWithAnUnknownParIsScoredWithoutOne() {
+        // The course has no scorecard and OSM doesn't tag the par, so the score isn't read against a guess.
+        val scored = RoundEngine.finishHole(RoundEngine.start(course, 1, "r1", 0L), putts = 6)
+
+        assertEquals(null, scored.completedHoles.single().par)
+        val round = RoundEngine.toRound(scored, finishedAtMs = 1L)
+        assertEquals(6, round.totalStrokes)
+        assertEquals(null, round.totalPar)
+        assertEquals(null, round.scoreToPar)
     }
 
     @Test

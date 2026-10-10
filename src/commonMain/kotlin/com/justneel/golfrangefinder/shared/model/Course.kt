@@ -65,7 +65,10 @@ data class Hole(
     val fairways: List<List<LatLng>> = emptyList(),
     val bunkers: List<List<LatLng>> = emptyList(),
     val water: List<List<LatLng>> = emptyList(),
-    /** The par from the hole's OSM `par` tag, or null when the course doesn't map it. */
+    /**
+     * The hole's par, from the scorecard or, failing that, the hole's OSM `par` tag. Null when neither says. The par isn't
+     * worked out from the length, because the same hole is a par 4 on one course and a par 5 on another.
+     */
     val par: Int? = null,
     /** Tee box outlines from OSM `golf=tee` areas. Many courses don't map them. */
     val tees: List<List<LatLng>> = emptyList(),
@@ -90,22 +93,6 @@ data class Hole(
 
     /** True when [p] is in a bunker or within [withinMeters] of one. */
     fun isNearBunker(p: LatLng, withinMeters: Double): Boolean = distanceToBunkerMeters(p)?.let { it <= withinMeters } == true
-
-    /**
-     * A par guessed from the length, using the usual guideline: up to 250 yards is a par 3, up to 470 a par 4,
-     * and longer a par 5. It's only a guess, because par also depends on the course.
-     */
-    val estimatedPar: Int
-        get() = when {
-            lengthYards <= 250.0 -> 3
-            lengthYards <= 470.0 -> 4
-            else -> 5
-        }
-
-    /** The mapped par if there is one, otherwise the estimate. */
-    val effectivePar: Int get() = par ?: estimatedPar
-
-    val parIsEstimated: Boolean get() = par == null
 
     /** OSM has no tee features at some courses, so the start of the hole line stands in for the tee. */
     val tee: LatLng get() = line.first()

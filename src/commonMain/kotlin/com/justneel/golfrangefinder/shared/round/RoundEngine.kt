@@ -154,7 +154,7 @@ object RoundEngine {
         val adjustment = strokeAdjustment.coerceAtLeast(-state.shots.size)
         val score = HoleScore(
             state.currentHole.ref, state.shots, putts.coerceAtLeast(0),
-            par = state.currentHole.effectivePar, strokeAdjustment = adjustment,
+            par = state.currentHole.par, strokeAdjustment = adjustment,
         )
         val completed = state.completedHoles + score
         // The next hole starts as soon as this one is scored.
@@ -195,7 +195,7 @@ object RoundEngine {
         }
         val shots = state.completedHoles.firstOrNull { it.holeRef == holeRef }?.shots.orEmpty()
         val count = shotCount.coerceAtLeast(0)
-        val score = HoleScore(holeRef, shots, putts.coerceAtLeast(0), par = hole.effectivePar, strokeAdjustment = count - shots.size)
+        val score = HoleScore(holeRef, shots, putts.coerceAtLeast(0), par = hole.par, strokeAdjustment = count - shots.size)
         val order = state.holes.map { it.ref }
         val completed = (state.completedHoles.filterNot { it.holeRef == holeRef } + score).sortedBy { order.indexOf(it.holeRef) }
         return state.copy(completedHoles = completed)

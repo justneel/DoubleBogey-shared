@@ -183,18 +183,11 @@ class ParTest {
         Hole(1, listOf(tee, LatLng(tee.lat + yards / 1.0936133 / 111_195.0, tee.lon)), par = par)
 
     @Test
-    fun estimatesParFromLength() {
-        assertEquals(3, holeOfYards(150.0).estimatedPar)
-        assertEquals(4, holeOfYards(329.0).estimatedPar)
-        assertEquals(5, holeOfYards(540.0).estimatedPar)
-    }
-
-    @Test
-    fun aMappedParWinsOverTheEstimate() {
-        val hole = holeOfYards(150.0, par = 4)
-        assertEquals(4, hole.effectivePar)
-        assertEquals(false, hole.parIsEstimated)
-        assertTrue(holeOfYards(150.0).parIsEstimated)
+    fun aHoleHasNoParUnlessTheCardOrTheMapGivesOne() {
+        // A short hole could be a par 3 here and a par 4 elsewhere, so the length alone never makes a par.
+        assertEquals(null, holeOfYards(150.0).par)
+        assertEquals(null, holeOfYards(540.0).par)
+        assertEquals(4, holeOfYards(150.0, par = 4).par)
     }
 }
 
