@@ -8,6 +8,8 @@ import kotlinx.serialization.json.Json
 data class WatchSettings(
     /** Ask for a thumbs up or down after each shot. When off, every shot counts as a good hit and the thumbs step is skipped. */
     val rateHits: Boolean = true,
+    /** Buzz the watch when it detects a swing. */
+    val swingVibration: Boolean = true,
     /** Debug builds only: record the watch's motion readings around each swing and send them to the phone. */
     val recordSwingData: Boolean = false,
     /** Debug builds only: the watch follows the phone's virtual player instead of reading its own GPS and compass. */

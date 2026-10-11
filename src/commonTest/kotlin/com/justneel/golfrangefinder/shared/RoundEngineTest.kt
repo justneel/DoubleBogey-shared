@@ -145,6 +145,18 @@ class RoundEngineTest {
     }
 
     @Test
+    fun swingsInTheSameSpotAreOnePendingSwing() {
+        var s = HoleTracker.onPosition(start(), tee)
+        repeat(5) { s = HoleTracker.onSwingDetected(s, north(tee, it * 0.5), 1_000L + it * 20_000L) }
+        s = HoleTracker.onSwingDetected(s, north(tee, 1.0), 300_000L)
+        assertEquals(1, s.tracking.pendingSwings.size)
+        assertEquals(300_000L, s.tracking.pendingSwings.single().timestampMs)
+
+        s = HoleTracker.onSwingDetected(s, north(tee, 100.0), 400_000L)
+        assertEquals(2, s.tracking.pendingSwings.size)
+    }
+
+    @Test
     fun aPlayerWhoHasHitAShotIsNotWalkingToTheTee() {
         val far = north(tee, 150.0)
         var s = HoleTracker.onPosition(start(), far)
@@ -509,7 +521,7 @@ class RoundEngineTest {
 
     @Test
     fun aWaitingSwingCanBeDeleted() {
-        val s = HoleTracker.onSwingDetected(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L), tee, 2L)
+        val s = HoleTracker.onSwingDetected(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L), north(tee, 50.0), 2L)
 
         val deleted = HoleTracker.deletePendingSwing(s, index = 1)
 

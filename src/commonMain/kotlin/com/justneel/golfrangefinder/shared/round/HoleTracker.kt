@@ -34,6 +34,9 @@ data class LiveRound(val round: RoundState, val tracking: HoleTracking = HoleTra
  * [RoundEngine] where the game itself changes. Pure functions, like [RoundEngine]'s.
  */
 object HoleTracker {
+    /** Swings detected this close together, in meters, are one: practice swings before the real one. */
+    const val SAME_SPOT_METERS = 3.0
+
     /** How close to the tee, in meters, counts as being at it. */
     const val ARRIVE_AT_TEE_METERS = 20.0
 
@@ -58,13 +61,21 @@ object HoleTracker {
     /**
      * Queues a detected swing for confirmation. It counts for the hole in play, wherever the player is standing, so a
      * shot hit into the next fairway still belongs to the hole being played. A swing on the green is ignored once the
-     * player is on it, because putts are counted instead.
+     * player is on it, because putts are counted instead. A swing within [SAME_SPOT_METERS] of the one waiting last
+     * replaces it, whatever the time between them, so practice swings and the shot that follows are one pending swing.
      */
     fun onSwingDetected(live: LiveRound, position: LatLng, timestampMs: Long): LiveRound {
         val (round, tracking) = live
         if (round.complete) return live
         if (tracking.onGreen && round.currentHole.isOnGreen(position)) return live
-        return measured(live.copy(tracking = tracking.copy(pendingSwings = tracking.pendingSwings + PendingSwing(position, timestampMs))))
+        val swing = PendingSwing(position, timestampMs)
+        val last = tracking.pendingSwings.lastOrNull()
+        val pending = if (last != null && Geo.distanceMeters(last.position, position) <= SAME_SPOT_METERS) {
+            tracking.pendingSwings.dropLast(1) + swing
+        } else {
+            tracking.pendingSwings + swing
+        }
+        return measured(live.copy(tracking = tracking.copy(pendingSwings = pending)))
     }
 
     /** Confirms the oldest pending swing as a shot. */
