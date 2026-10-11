@@ -157,6 +157,16 @@ class RoundEngineTest {
     }
 
     @Test
+    fun aSwingWhereTheLastShotWasHitIsIgnoredBrieflyAfterIt() {
+        var s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
+        s = HoleTracker.confirmShot(s, "driver", ShotRating.Good)
+
+        assertEquals(0, HoleTracker.onSwingDetected(s, north(tee, 1.0), 5_000L).tracking.pendingSwings.size)
+        assertEquals(1, HoleTracker.onSwingDetected(s, north(tee, 50.0), 5_000L).tracking.pendingSwings.size)
+        assertEquals(1, HoleTracker.onSwingDetected(s, north(tee, 1.0), 40_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
     fun aPlayerWhoHasHitAShotIsNotWalkingToTheTee() {
         val far = north(tee, 150.0)
         var s = HoleTracker.onPosition(start(), far)
@@ -503,7 +513,7 @@ class RoundEngineTest {
     @Test
     fun theBallCantBeMarkedWithoutAShotOrWithASwingWaiting() {
         assertEquals(null, HoleTracker.markBallHere(HoleTracker.onPosition(start(), tee)).ballAt)
-        val waiting = HoleTracker.onSwingDetected(HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L), "driver", ShotRating.Good), tee, 2L)
+        val waiting = HoleTracker.onSwingDetected(HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L), "driver", ShotRating.Good), north(tee, 50.0), 2L)
         assertEquals(null, HoleTracker.markBallHere(waiting).ballAt)
     }
 

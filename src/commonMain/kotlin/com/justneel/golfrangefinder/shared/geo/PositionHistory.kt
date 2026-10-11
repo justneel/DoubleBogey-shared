@@ -19,20 +19,22 @@ class PositionHistory(private val maxEntries: Int = 30) {
         fixes.minByOrNull { kotlin.math.abs(it.timestampMs - timestampMs) }?.position
 
     /**
-     * Whether the player stood still for the [windowMs] before [timestampMs]: no fix in that window is more than
-     * [maxDriftMeters] from the fix closest to the swing. A swing is taken from a stance, so a motion made while
-     * walking isn't one. With fewer than two fixes in the window there's nothing to judge by, so it returns true.
+     * Where the player was standing at [timestampMs], or null if they weren't standing there. The player was standing if
+     * the fixes going back from the last one at or before [timestampMs] stay within [maxDriftMeters] of it for at
+     * least [stanceMs], and a fix counts until the next one arrives. The answer is the average of those fixes, which
+     * is steadier than any one of them, so the ball's position (and every distance measured from it) jitters less.
      */
-    fun wasStationary(timestampMs: Long, windowMs: Long = STILL_WINDOW_MS, maxDriftMeters: Double = MAX_DRIFT_METERS): Boolean {
-        val here = nearest(timestampMs) ?: return true
-        val recent = fixes.filter { it.timestampMs in (timestampMs - windowMs)..timestampMs }
-        if (recent.size < 2) return true
-        return recent.all { Geo.distanceMeters(it.position, here) <= maxDriftMeters }
+    fun standingAt(timestampMs: Long, stanceMs: Long = STANCE_MS, maxDriftMeters: Double = MAX_DRIFT_METERS): LatLng? {
+        val before = fixes.filter { it.timestampMs <= timestampMs }
+        val latest = before.lastOrNull() ?: return null
+        val run = before.asReversed().takeWhile { Geo.distanceMeters(it.position, latest.position) <= maxDriftMeters }
+        if (timestampMs - run.last().timestampMs < stanceMs) return null
+        return LatLng(run.map { it.position.lat }.average(), run.map { it.position.lon }.average())
     }
 
     companion object {
-        /** How long before a swing the player has to have been standing still. */
-        const val STILL_WINDOW_MS = 3_000L
+        /** How long the player has to have stood in one place before a swing counts. */
+        const val STANCE_MS = 3_000L
 
         /** GPS jitters by a few meters, so this is loose enough to allow it and tight enough to rule out walking (about 1.4 m/s). */
         const val MAX_DRIFT_METERS = 4.0

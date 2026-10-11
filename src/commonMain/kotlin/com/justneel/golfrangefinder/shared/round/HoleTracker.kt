@@ -37,6 +37,10 @@ object HoleTracker {
     /** Swings detected this close together, in meters, are one: practice swings before the real one. */
     const val SAME_SPOT_METERS = 3.0
 
+    /** A swing this close to the last shot, within [SHOT_SETTLE_MS] of it, is that shot's follow-through or a practice swing where the ball was. */
+    const val SHOT_SETTLE_METERS = 3.0
+    const val SHOT_SETTLE_MS = 30_000L
+
     /** How close to the tee, in meters, counts as being at it. */
     const val ARRIVE_AT_TEE_METERS = 20.0
 
@@ -62,12 +66,17 @@ object HoleTracker {
      * Queues a detected swing for confirmation. It counts for the hole in play, wherever the player is standing, so a
      * shot hit into the next fairway still belongs to the hole being played. A swing on the green is ignored once the
      * player is on it, because putts are counted instead. A swing within [SAME_SPOT_METERS] of the one waiting last
-     * replaces it, whatever the time between them, so practice swings and the shot that follows are one pending swing.
+     * replaces it, whatever the time between them, so practice swings and the shot that follows are one pending swing. A swing
+     * within [SHOT_SETTLE_METERS] of the last shot, soon after it, is ignored: the ball has left that spot.
      */
     fun onSwingDetected(live: LiveRound, position: LatLng, timestampMs: Long): LiveRound {
         val (round, tracking) = live
         if (round.complete) return live
         if (tracking.onGreen && round.currentHole.isOnGreen(position)) return live
+        val lastShot = round.shots.lastOrNull()
+        if (lastShot != null && timestampMs - lastShot.timestampMs in 0..SHOT_SETTLE_MS &&
+            Geo.distanceMeters(lastShot.from, position) <= SHOT_SETTLE_METERS
+        ) return live
         val swing = PendingSwing(position, timestampMs)
         val last = tracking.pendingSwings.lastOrNull()
         val pending = if (last != null && Geo.distanceMeters(last.position, position) <= SAME_SPOT_METERS) {
