@@ -6,10 +6,12 @@ import com.justneel.golfrangefinder.shared.geo.GreenGeometry
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.geo.LocalPoint
 import com.justneel.golfrangefinder.shared.model.Hole
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.tan
 
 /** A point in a scene, in the scene's own units. x is right, y is down. */
 data class ScreenPoint(val x: Double, val y: Double)
@@ -29,6 +31,12 @@ data class HazardMarker(
      * to reach the green, so the map skips its labels.
      */
     val pastGreenFront: Boolean = false,
+    /**
+     * True when no part of the hazard is inside the wedge that opens [HoleLayout.FORWARD_CONE_DEGREES] to each side of
+     * the way the map faces, from the player. A bunker beside the player is of no use, while one far ahead and well off to
+     * the side still is. The map skips the labels of a hazard that is outside the wedge.
+     */
+    val outsideForwardView: Boolean = false,
 )
 
 data class DoglegMarker(val point: ScreenPoint, val yardsFromPlayer: Int, val yardsToGreen: Int)
@@ -140,6 +148,9 @@ object HoleLayout {
 
     /** A hazard this close to the green is a greenside hazard. */
     const val NEAR_GREEN_METERS = 12.0
+
+    /** How far to each side of the way the player aims a hazard can lie and still get distances. Beside or behind the player is outside it. */
+    const val FORWARD_CONE_DEGREES = 60.0
 
     /** Used when the GPS doesn't report how accurate a fix is. */
     private const val DEFAULT_ACCURACY_M = 4.0
@@ -286,6 +297,10 @@ object HoleLayout {
                 carryYards = carry,
                 nearGreen = green != null && Geo.distanceBetweenPolygonsMeters(ring, green) <= NEAR_GREEN_METERS,
                 pastGreenFront = greenDistances != null && carry > greenDistances.frontYards.roundToInt(),
+                outsideForwardView = ring.none {
+                    val p = rotate(it)
+                    p.y > 0.0 && abs(p.x) <= p.y * tan(Math.toRadians(FORWARD_CONE_DEGREES))
+                },
             )
         }
 

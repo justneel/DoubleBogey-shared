@@ -170,6 +170,18 @@ class GreensideHazardTest {
     }
 
     @Test
+    fun aHazardBesideThePlayerIsFlaggedButOneFarAheadAndOffToTheSideIsNot() {
+        val beside = box(east(north(tee, 5.0), 35.0), 6.0, 6.0)      // off to the right, level with the player
+        val farOffSide = box(east(north(tee, 150.0), 60.0), 6.0, 6.0) // far ahead and 60 m to the right: about 21 degrees out
+        val ahead = box(east(north(tee, 40.0), 15.0), 6.0, 6.0)      // ahead and slightly right
+        val hole = Hole(1, listOf(tee, greenCenter), green = green, bunkers = listOf(beside, farOffSide, ahead))
+
+        val bunkers = HoleLayout.build(hole, tee).bunkers
+
+        assertEquals(listOf(true, false, false), bunkers.map { it.outsideForwardView })
+    }
+
+    @Test
     fun distanceBetweenPolygonsIsZeroWhenTheyOverlap() {
         val a = box(tee, 10.0, 10.0)
         val b = box(east(tee, 5.0), 10.0, 10.0)
