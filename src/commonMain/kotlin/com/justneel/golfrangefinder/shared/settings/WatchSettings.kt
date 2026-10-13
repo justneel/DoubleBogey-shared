@@ -14,6 +14,8 @@ data class WatchSettings(
     val recordSwingData: Boolean = false,
     /** Debug builds only: the watch follows the phone's virtual player instead of reading its own GPS and compass. */
     val simulateLocation: Boolean = false,
+    /** Draw the aerial images the phone sent. When off, the watch draws every map from the hole's shapes, and keeps the images it has until the round ends. */
+    val aerialImagery: Boolean = true,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
