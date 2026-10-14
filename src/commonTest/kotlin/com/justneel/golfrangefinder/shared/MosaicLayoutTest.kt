@@ -30,6 +30,16 @@ class MosaicLayoutTest {
     }
 
     @Test
+    fun aReplayPictureReachesPastTheHolePictureOnEverySide() {
+        val tee = LatLng(37.98, -122.06)
+        val hole = Hole(ref = 1, line = listOf(tee, LatLng(37.9827, -122.06)))
+        val normal = ImageryPlan.holeLayout(hole).bounds
+        val replay = ImageryPlan.replayLayout(hole).bounds
+        assertTrue(replay.minLat < normal.minLat && replay.maxLat > normal.maxLat)
+        assertTrue(replay.minLon < normal.minLon && replay.maxLon > normal.maxLon)
+    }
+
+    @Test
     fun theCropFitsInsideTheTilesItNeeds() {
         val layout = MosaicLayout.of(southWest, northEast, 19)
         val gridWidth = (layout.tiles.maxOf { it.x } - layout.minTileX + 1) * MapTiles.TILE_SIZE

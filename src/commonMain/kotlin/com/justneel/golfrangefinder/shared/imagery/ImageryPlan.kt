@@ -1,5 +1,6 @@
 package com.justneel.golfrangefinder.shared.imagery
 
+import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.geo.TileId
 import com.justneel.golfrangefinder.shared.model.Course
@@ -25,6 +26,17 @@ object ImageryPlan {
     /** The layout of the image of [hole]. */
     fun holeLayout(hole: Hole): MosaicLayout {
         val (southWest, northEast) = boxAround(listOf(hole), HOLE_MARGIN_METERS)
+        return MosaicLayout.of(southWest, northEast, HOLE_IMAGERY_ZOOM)
+    }
+
+    /**
+     * The layout of the image a replay of [hole] draws. The replay shows the whole hole on a screen turned to the hole's own
+     * direction, so the picture reaches well past the hole: a margin of [REPLAY_MARGIN_PER_METER] of the hole's length on
+     * every side, and at least [HOLE_MARGIN_METERS]. The edge of the picture is then off the screen, whichever way the hole runs.
+     */
+    fun replayLayout(hole: Hole): MosaicLayout {
+        val margin = maxOf(HOLE_MARGIN_METERS, Geo.polylineLengthMeters(hole.line) * REPLAY_MARGIN_PER_METER)
+        val (southWest, northEast) = boxAround(listOf(hole), margin)
         return MosaicLayout.of(southWest, northEast, HOLE_IMAGERY_ZOOM)
     }
 
@@ -59,6 +71,9 @@ object ImageryPlan {
         val refs = holeOrder.take(FIRST_HOLES) + OVERVIEW_IMAGERY_REF + holeOrder.drop(FIRST_HOLES)
         return refs.mapNotNull { ref -> layout(course, ref)?.let { ref to it.tiles } }
     }
+
+    /** How much of a hole's length a replay's picture reaches past the hole on each side. */
+    const val REPLAY_MARGIN_PER_METER = 0.45
 
     private const val FIRST_HOLES = 2
     private const val METERS_PER_DEGREE = 111_195.0
