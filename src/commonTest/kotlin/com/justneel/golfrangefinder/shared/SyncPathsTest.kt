@@ -11,6 +11,15 @@ import kotlin.test.assertTrue
 
 class SyncPathsTest {
     @Test
+    fun aSensorLogChannelPathCarriesTheSegmentNameAndLength() {
+        val path = SyncPaths.sensorLogChannel("seg-1700000000000.jsonl", 2_000_123L)
+
+        assertEquals("seg-1700000000000.jsonl" to 2_000_123L, SyncPaths.decodeSensorLogChannel(path))
+        assertEquals(null, SyncPaths.decodeSensorLogChannel("/debug/position"))
+        assertEquals(null, SyncPaths.decodeSensorLogChannel("/debug/sensor-log/seg.jsonl/abc"))
+    }
+
+    @Test
     fun pathsAreRecognizedByKind() {
         assertTrue(SyncPaths.isCourse(SyncPaths.course(31345297L)))
         assertTrue(SyncPaths.isBag(SyncPaths.BAG))

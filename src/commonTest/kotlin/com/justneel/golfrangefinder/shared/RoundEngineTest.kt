@@ -469,6 +469,47 @@ class RoundEngineTest {
         assertEquals(north(tee, 270.0), marked.tracking.ballAt)
     }
 
+    private fun listening(live: LiveRound) = HoleTracker.listensForSwings(live)
+
+    private fun afterAShot() = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+
+    @Test
+    fun theSwingSensorRunsAtTheTeeAndWhileWalkingTheHoleAfterAShot() {
+        assertTrue(listening(HoleTracker.onPosition(start(), tee)))
+        assertTrue(listening(HoleTracker.onPosition(afterAShot(), north(tee, 150.0))))
+        // Without a position there's nothing to say a swing couldn't count.
+        assertTrue(listening(start()))
+    }
+
+    @Test
+    fun theSwingSensorIsOffWhileWalkingToATeeBeforeAShot() {
+        assertFalse(listening(HoleTracker.onPosition(start(), north(tee, 150.0))))
+        // The player gets to the tee, and it comes back on.
+        assertTrue(listening(HoleTracker.onPosition(HoleTracker.onPosition(start(), north(tee, 150.0)), north(tee, 10.0))))
+    }
+
+    @Test
+    fun theSwingSensorIsOffOnTheGreenAndWhilePuttingUntilTheNextTee() {
+        val onGreen = HoleTracker.onPosition(afterAShot(), north(tee, 307.0))
+        assertTrue(onGreen.onGreen)
+        assertFalse(listening(onGreen))
+
+        val putting = HoleTracker.markBallHere(HoleTracker.onPosition(afterAShot(), north(tee, 270.0)))
+        assertFalse(listening(putting))
+        // Walking to the next hole, then arriving at its tee, ready to start it without saving this one.
+        assertFalse(listening(HoleTracker.onPosition(putting, north(tee, 320.0))))
+        assertTrue(listening(HoleTracker.onPosition(putting, north(course.holes[1].tee, 5.0))))
+    }
+
+    @Test
+    fun theSwingSensorIsOffOnTheLastHoleOnceTheBallIsMarkedAndAfterTheRound() {
+        val oneHole = LiveRound(RoundEngine.start(Course(1, "Test", listOf(hole(1))), 1, "r1", 0L))
+        val shot = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(oneHole, tee), tee, 1_000L), "driver", ShotRating.Good)
+        val putting = HoleTracker.markBallHere(HoleTracker.onPosition(shot, north(tee, 270.0)))
+        assertFalse(listening(putting))
+        assertFalse(listening(HoleTracker.endRound(shot)))
+    }
+
     @Test
     fun swingsOnTheGreenAreIgnored() {
         val onTheGreen = north(tee, 295.0)

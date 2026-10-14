@@ -48,6 +48,27 @@ object SyncPaths {
     const val DEBUG_SWING_DATA = "/debug/swing-data"
 
     /**
+     * Debug builds only: the watch's sensor log (Record all sensor data) goes to the phone one finished segment at a time, over a
+     * Data Layer channel at [sensorLogChannel]. When the phone has written a segment to its own log, it answers with a
+     * [DEBUG_SENSOR_LOG_SAVED] message holding the segment's name, and only then does the watch delete its copy.
+     */
+    const val DEBUG_SENSOR_LOG_PREFIX = "/debug/sensor-log/"
+    const val DEBUG_SENSOR_LOG_SAVED = "/debug/sensor-log-saved"
+
+    /** The channel path for a segment called [name] that is [bytes] long. The phone checks the length, so a cut-off transfer isn't kept. */
+    fun sensorLogChannel(name: String, bytes: Long) = "$DEBUG_SENSOR_LOG_PREFIX$name/$bytes"
+
+    /** The name and length in a [sensorLogChannel] path, or null if it isn't one. */
+    fun decodeSensorLogChannel(path: String): Pair<String, Long>? {
+        if (!path.startsWith(DEBUG_SENSOR_LOG_PREFIX)) return null
+        val rest = path.removePrefix(DEBUG_SENSOR_LOG_PREFIX)
+        val slash = rest.lastIndexOf('/')
+        if (slash <= 0) return null
+        val bytes = rest.substring(slash + 1).toLongOrNull() ?: return null
+        return rest.substring(0, slash) to bytes
+    }
+
+    /**
      * The capability the watch app declares in `wear/src/main/res/values/wear.xml`. A phone that finds a reachable node
      * with it knows the watch is connected and has the app, which a paired watch alone doesn't say.
      */

@@ -16,6 +16,8 @@ data class WatchSettings(
     val swingSensitivity: Int = 0,
     /** Debug builds only: record the watch's motion readings around each swing and send them to the phone. */
     val recordSwingData: Boolean = false,
+    /** Debug builds only: append every sensor reading (gyroscope, acceleration, GPS, compass) and what the app did to a log on the watch, for analysis later. */
+    val recordAllSensors: Boolean = false,
     /** Debug builds only: the watch follows the phone's virtual player instead of reading its own GPS and compass. */
     val simulateLocation: Boolean = false,
     /** Draw the aerial images the phone sent. When off, the watch draws every map from the hole's shapes, and keeps the images it has until the round ends. */

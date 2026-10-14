@@ -114,6 +114,27 @@ object HoleTracker {
         return finishHole(live, round.puttSuggestion)
     }
 
+    /**
+     * Whether the watch's swing sensor needs to run, from where the player is and what they've done. It is off when no swing
+     * could start a shot, which saves battery: the round is over, the player is putting or standing on the green, or is still
+     * walking to the tee of a hole with no shot yet. A player who is putting or on the green and walks up to the next hole's tee
+     * (within [ARRIVE_AT_TEE_METERS]) is about to start that hole, so the sensor is back on by then. Without a position
+     * it stays on, since nothing says the swing couldn't count. The short-lived reasons to ignore a swing, such as the follow-through
+     * of the last shot, don't switch it off.
+     */
+    fun listensForSwings(live: LiveRound): Boolean {
+        val (round, tracking) = live
+        if (round.complete) return false
+        val position = tracking.position ?: return true
+        val finishedOrOnGreen = tracking.ballAt != null || (tracking.onGreen && round.currentHole.isOnGreen(position))
+        if (finishedOrOnGreen) {
+            val next = round.nextHole ?: return false
+            return Geo.distanceMeters(position, WalkLayout.teePoint(next, position)) <= ARRIVE_AT_TEE_METERS
+        }
+        return !(round.shots.isEmpty() && !tracking.onGreen &&
+            Geo.distanceMeters(position, WalkLayout.teePoint(round.currentHole, position)) > ARRIVE_AT_TEE_METERS)
+    }
+
     /** Why [onSwingDetected] would ignore a swing at [position], or null when it would queue it. For the debug log. */
     fun whyIgnored(live: LiveRound, position: LatLng, timestampMs: Long): String? {
         val (round, tracking) = atTheNextTee(live, position)
