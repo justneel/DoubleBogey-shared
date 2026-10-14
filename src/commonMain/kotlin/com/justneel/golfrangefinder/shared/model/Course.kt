@@ -107,6 +107,47 @@ data class Hole(
     /** True when [p] is in a bunker or within [withinMeters] of one. */
     fun isNearBunker(p: LatLng, withinMeters: Double): Boolean = distanceToBunkerMeters(p)?.let { it <= withinMeters } == true
 
+    /**
+     * The height of the ground at [p], in meters above sea level. It comes from the heights along the hole line: the point of the
+     * line nearest [p], with the height between two points of the line worked out in proportion. A player a little off the line
+     * gets the height of the line beside them. Null when the hole has no heights, they don't fit the line, or the terrain model
+     * was too coarse to trust ([HoleElevation.isReliable]).
+     */
+    fun groundHeightAt(p: LatLng): Double? {
+        val heights = elevation?.takeIf { it.isReliable && line.size >= 2 && it.line.size == line.size }?.line ?: return null
+        val points = line.map { Geo.toLocal(p, it) }
+        var bestDistance = Double.MAX_VALUE
+        var height = heights.first()
+        for (i in 0 until points.size - 1) {
+            val a = points[i]
+            val b = points[i + 1]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val lengthSquared = dx * dx + dy * dy
+            val t = if (lengthSquared == 0.0) 0.0 else ((-a.x * dx - a.y * dy) / lengthSquared).coerceIn(0.0, 1.0)
+            val distance = kotlin.math.hypot(a.x + t * dx, a.y + t * dy)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                height = heights[i] + (heights[i + 1] - heights[i]) * t
+            }
+        }
+        return height
+    }
+
+    /** The height of the ground at the pin, or at the middle of the green when the pin isn't mapped, or at the end of the line. Null when [groundHeightAt] would be. */
+    val aimHeight: Double?
+        get() {
+            val e = elevation?.takeIf { it.isReliable && line.size >= 2 && it.line.size == line.size } ?: return null
+            return e.pin ?: e.green ?: e.line.last()
+        }
+
+    /** How much higher the pin is than [from], in meters: positive uphill, negative downhill. Null when the hole has no usable heights. */
+    fun heightChangeToAim(from: LatLng): Double? {
+        val aim = aimHeight ?: return null
+        val here = groundHeightAt(from) ?: return null
+        return aim - here
+    }
+
     /** OSM has no tee features at some courses, so the start of the hole line stands in for the tee. */
     val tee: LatLng get() = line.first()
 

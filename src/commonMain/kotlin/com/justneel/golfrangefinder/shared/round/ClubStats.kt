@@ -20,12 +20,17 @@ data class ClubStats(
         /** The key of [compute]'s map for a club's full swing ([swingId] null) or one of its swings. */
         fun key(clubId: String, swingId: String? = null): String = if (swingId == null) clubId else "$clubId:$swingId"
 
-        /** Builds stats for every club and swing that has at least one measured shot. Shots that went almost nowhere don't count. */
-        fun compute(shots: List<Shot>): Map<String, ClubStats> =
+        /**
+         * Builds stats for every club and swing that has at least one measured shot. Shots that went almost nowhere don't count.
+         * With [playsLike], each distance is what the shot would have gone on the flat (see [Shot.playsLikeYards]), so a shot up a
+         * hill doesn't make a club look short.
+         */
+        fun compute(shots: List<Shot>, playsLike: Boolean = false): Map<String, ClubStats> =
             shots.filter { it.measuredDistanceYards != null }.groupBy { key(it.clubId, it.swingId) }.mapValues { (_, clubShots) ->
                 val id = clubShots.first().clubId
-                val good = clubShots.filter { it.rating == ShotRating.Good }.map { it.measuredDistanceYards!! }
-                val bad = clubShots.filter { it.rating == ShotRating.Bad }.map { it.measuredDistanceYards!! }
+                fun distance(shot: Shot) = (if (playsLike) shot.playsLikeYards else shot.measuredDistanceYards)!!
+                val good = clubShots.filter { it.rating == ShotRating.Good }.map(::distance)
+                val bad = clubShots.filter { it.rating == ShotRating.Bad }.map(::distance)
                 ClubStats(
                     clubId = id,
                     swingId = clubShots.first().swingId,

@@ -148,7 +148,12 @@ object RoundEngine {
     fun withLastShotEnd(state: RoundState, lastShotEnd: LatLng?): RoundState {
         val updated = state.shots.mapIndexed { i, shot ->
             val nextStart = state.shots.getOrNull(i + 1)?.from ?: lastShotEnd
-            shot.copy(distanceYards = nextStart?.let { Geo.distanceYards(shot.from, it).roundToInt() }, to = nextStart)
+            val hole = state.currentHole
+            shot.copy(
+                distanceYards = nextStart?.let { Geo.distanceYards(shot.from, it).roundToInt() },
+                to = nextStart,
+                heightChangeMeters = nextStart?.let { end -> hole.groundHeightAt(end)?.let { up -> hole.groundHeightAt(shot.from)?.let { up - it } } },
+            )
         }
         return if (updated == state.shots) state else state.copy(shots = updated)
     }

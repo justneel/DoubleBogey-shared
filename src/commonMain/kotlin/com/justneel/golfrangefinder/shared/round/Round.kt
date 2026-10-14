@@ -25,12 +25,20 @@ data class Shot(
     val to: LatLng? = null,
     /** Which of the club's swings it was (see `Swing`), or null for a full swing and for a club with no swings. */
     val swingId: String? = null,
+    /**
+     * How much higher the ball ended than it started, in meters (negative for a drop), from the hole's heights. Null when the hole
+     * has none, or the end of the shot isn't known. It lets a shot hit uphill count as a longer one in [ClubStats].
+     */
+    val heightChangeMeters: Double? = null,
 ) {
     /**
      * [distanceYards] when it's a real shot distance, otherwise null. A shot that went almost nowhere, such as one
      * added by hand where the player stood, has no distance worth reporting or averaging.
      */
     val measuredDistanceYards: Int? get() = distanceYards?.takeIf { it >= MIN_MEASURED_YARDS }
+
+    /** [measuredDistanceYards] as if the shot had been hit on the flat: longer for a shot up a slope, shorter for one down it. Null when there's no measured distance. */
+    val playsLikeYards: Int? get() = measuredDistanceYards?.let { PlaysLike.yards(it, heightChangeMeters) }
 
     companion object {
         /** Below this, the player is still standing at the spot they hit from. */
