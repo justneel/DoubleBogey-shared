@@ -2,6 +2,7 @@ package com.justneel.golfrangefinder.shared.exercise
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
 
 @Serializable
 data class HeartRateSample(val timeMs: Long, val bpm: Int)
@@ -20,9 +21,19 @@ data class ExerciseSummary(
     val steps: Long? = null,
     val distanceMeters: Double? = null,
 ) {
+    /** True when the watch measured anything worth showing. */
+    val hasStats: Boolean get() = (steps ?: 0L) > 0 || (distanceMeters ?: 0.0) > 0.0 || (caloriesKcal ?: 0.0) > 0.0 || heartRates.isNotEmpty()
+
+    val averageBpm: Int? get() = heartRates.takeIf { it.isNotEmpty() }?.let { samples -> samples.sumOf { it.bpm }.toDouble() / samples.size }?.roundToInt()
+
+    val maxBpm: Int? get() = heartRates.maxOfOrNull { it.bpm }
+
+    val distanceMiles: Double? get() = distanceMeters?.let { it / METERS_PER_MILE }
+
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        private const val METERS_PER_MILE = 1609.344
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun fromJson(text: String): ExerciseSummary? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()

@@ -38,4 +38,20 @@ class ExerciseAccumulatorTest {
         val summary = acc.summary(100)
         assertEquals(summary, ExerciseSummary.fromJson(summary.toJson()))
     }
+
+    @Test
+    fun summarizesHeartRateAndDistanceForTheSummaryScreen() {
+        val summary = ExerciseSummary("r1", 0, 1, heartRates = listOf(HeartRateSample(0, 90), HeartRateSample(1, 111)), distanceMeters = 1_609.344)
+        assertEquals(101, summary.averageBpm)
+        assertEquals(111, summary.maxBpm)
+        assertEquals(1.0, summary.distanceMiles!!, 0.0001)
+        assertTrue(summary.hasStats)
+    }
+
+    @Test
+    fun anExerciseWithNothingMeasuredHasNoStats() {
+        val summary = ExerciseSummary("r1", 0, 1, steps = 0)
+        assertEquals(false, summary.hasStats)
+        assertNull(summary.averageBpm)
+    }
 }
