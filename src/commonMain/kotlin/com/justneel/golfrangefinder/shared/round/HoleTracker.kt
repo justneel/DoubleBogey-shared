@@ -17,6 +17,8 @@ data class HoleTracking(
     val greenEntry: LatLng? = null,
     /** Where the player said the last shot ended, standing at the ball. It sets that shot's distance in place of [greenEntry]. */
     val ballAt: LatLng? = null,
+    /** Where the player turned down the last detected swing as not a shot. Another swing within [HoleTracker.REJECT_MOVE_METERS] of it is ignored. */
+    val rejectedAt: LatLng? = null,
 ) {
     /** True once the player has reached the green of this hole, or marked it. The apps then offer to save the hole. */
     val onGreen: Boolean get() = greenEntry != null
@@ -34,24 +36,36 @@ data class LiveRound(val round: RoundState, val tracking: HoleTracking = HoleTra
  * [RoundEngine] where the game itself changes. Pure functions, like [RoundEngine]'s.
  */
 object HoleTracker {
-    /** Swings detected this close together, in meters, are one: practice swings before the real one. */
-    const val SAME_SPOT_METERS = 3.0
-
     /** A swing this close to the last shot, within [SHOT_SETTLE_MS] of it, is that shot's follow-through or a practice swing where the ball was. */
     const val SHOT_SETTLE_METERS = 3.0
     const val SHOT_SETTLE_MS = 30_000L
 
+    /** After the player says a swing wasn't a shot, they have to move this far, in meters, before another swing is suggested. */
+    const val REJECT_MOVE_METERS = 6.0
+
+    /** A swing waiting for a club is dropped as not a shot when the player moves this far, in meters, from where it was detected. */
+    const val ABANDON_MOVE_METERS = 10.0
+
+    /** A swing waiting for a club is dropped as not a shot after this long. */
+    const val CONFIRM_TIMEOUT_MS = 30_000L
+
     /** How close to the tee, in meters, counts as being at it. */
     const val ARRIVE_AT_TEE_METERS = 20.0
 
-    /** Records the player's position. Marks the player as on the green when they reach it after hitting at least one shot. */
+    /**
+     * Records the player's position. Marks the player as on the green when they reach it after hitting at least one shot.
+     * A swing waiting for a club is dropped as not a shot once the player is more than [ABANDON_MOVE_METERS] from where it was detected.
+     */
     fun onPosition(live: LiveRound, position: LatLng): LiveRound {
         val (round, tracking) = live
-        val moved = tracking.copy(position = position)
+        val waiting = tracking.pendingSwings.firstOrNull()
+        val abandoned = waiting != null && Geo.distanceMeters(waiting.position, position) > ABANDON_MOVE_METERS
+        val moved = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
         val reachedGreen = !round.complete && tracking.greenEntry == null &&
-            (round.shots.isNotEmpty() || tracking.pendingSwings.isNotEmpty()) &&
+            (round.shots.isNotEmpty() || moved.pendingSwings.isNotEmpty()) &&
             round.currentHole.isOnGreen(position)
-        return if (reachedGreen) measured(live.copy(tracking = moved.copy(greenEntry = position))) else live.copy(tracking = moved)
+        val next = if (reachedGreen) live.copy(tracking = moved.copy(greenEntry = position)) else live.copy(tracking = moved)
+        return if (reachedGreen || abandoned) measured(next) else next
     }
 
     /** Moves to the green by hand, for holes where the green isn't mapped or GPS missed it. */
@@ -64,42 +78,71 @@ object HoleTracker {
 
     /**
      * Queues a detected swing for confirmation. It counts for the hole in play, wherever the player is standing, so a
-     * shot hit into the next fairway still belongs to the hole being played. A swing on the green is ignored once the
-     * player is on it, because putts are counted instead. A swing within [SAME_SPOT_METERS] of the one waiting last
-     * replaces it, whatever the time between them, so practice swings and the shot that follows are one pending swing. A swing
-     * within [SHOT_SETTLE_METERS] of the last shot, soon after it, is ignored: the ball has left that spot.
+     * shot hit into the next fairway still belongs to the hole being played. Only one swing waits at a time: a new swing
+     * replaces the one waiting, so the last swing is the one to confirm.
+     *
+     * A player who has finished tracking or reached the green, and who then swings at the next hole's tee, has moved on
+     * without saving the hole. The hole is saved first (see [atTheNextTee]) and the swing counts for the next hole.
+     *
+     * A swing is ignored when:
+     * - the player has finished tracking (said where the ball is, and is putting),
+     * - the player is on the green, or still walking to the tee of a hole with no shot yet,
+     * - it is within [REJECT_MOVE_METERS] of where the player turned down the last one, or
+     * - it is within [SHOT_SETTLE_METERS] of the last shot, soon after it: the ball has left that spot.
      */
     fun onSwingDetected(live: LiveRound, position: LatLng, timestampMs: Long): LiveRound {
+        val here = atTheNextTee(live, position)
+        if (whyIgnored(here, position, timestampMs) != null) return live
+        return measured(here.copy(tracking = here.tracking.copy(pendingSwings = listOf(PendingSwing(position, timestampMs)))))
+    }
+
+    /**
+     * When the player has finished tracking or is on the green and is now within [ARRIVE_AT_TEE_METERS] of the next hole's tee,
+     * saves the hole in play with the shots it has and the suggested putts, and moves on to the next hole. The player can fix the
+     * score from the holes page. Otherwise returns [live] as it is.
+     */
+    private fun atTheNextTee(live: LiveRound, position: LatLng): LiveRound {
         val (round, tracking) = live
-        if (round.complete) return live
-        if (tracking.onGreen && round.currentHole.isOnGreen(position)) return live
+        val next = round.nextHole ?: return live
+        if (round.complete || (tracking.ballAt == null && !tracking.onGreen)) return live
+        if (Geo.distanceMeters(position, WalkLayout.teePoint(next, position)) > ARRIVE_AT_TEE_METERS) return live
+        return finishHole(live, round.puttSuggestion)
+    }
+
+    /** Why [onSwingDetected] would ignore a swing at [position], or null when it would queue it. For the debug log. */
+    fun whyIgnored(live: LiveRound, position: LatLng, timestampMs: Long): String? {
+        val (round, tracking) = atTheNextTee(live, position)
+        if (round.complete) return "the round is over"
+        if (tracking.ballAt != null) return "the player finished tracking and is putting"
+        if (tracking.onGreen && round.currentHole.isOnGreen(position)) return "the player is on the green"
+        if (round.shots.isEmpty() && !tracking.onGreen &&
+            Geo.distanceMeters(position, WalkLayout.teePoint(round.currentHole, position)) > ARRIVE_AT_TEE_METERS
+        ) return "the player hasn't reached the tee yet"
+        if (tracking.rejectedAt?.let { Geo.distanceMeters(it, position) < REJECT_MOVE_METERS } == true) return "the player hasn't moved ${REJECT_MOVE_METERS.toInt()} m since the last swing they turned down"
         val lastShot = round.shots.lastOrNull()
         if (lastShot != null && timestampMs - lastShot.timestampMs in 0..SHOT_SETTLE_MS &&
             Geo.distanceMeters(lastShot.from, position) <= SHOT_SETTLE_METERS
-        ) return live
-        val swing = PendingSwing(position, timestampMs)
-        val last = tracking.pendingSwings.lastOrNull()
-        val pending = if (last != null && Geo.distanceMeters(last.position, position) <= SAME_SPOT_METERS) {
-            tracking.pendingSwings.dropLast(1) + swing
-        } else {
-            tracking.pendingSwings + swing
-        }
-        return measured(live.copy(tracking = tracking.copy(pendingSwings = pending)))
+        ) return "it is the last shot's follow-through"
+        return null
     }
 
-    /** Confirms the oldest pending swing as a shot. */
+    /**
+     * Confirms the swing waiting as a shot. The shot is placed where the player stands now, when they chose the club,
+     * not where the swing was detected.
+     */
     fun confirmShot(live: LiveRound, clubId: String, rating: ShotRating): LiveRound {
         val swing = live.tracking.pendingSwings.firstOrNull() ?: return live
-        val round = RoundEngine.addShot(live.round, clubId, rating, swing.position, swing.timestampMs)
+        val from = live.tracking.position ?: swing.position
+        val round = RoundEngine.addShot(live.round, clubId, rating, from, swing.timestampMs)
         // The ball the player marked was for the shot before this one.
-        return measured(LiveRound(round, live.tracking.copy(pendingSwings = live.tracking.pendingSwings.drop(1), ballAt = null)))
+        return measured(LiveRound(round, live.tracking.copy(pendingSwings = live.tracking.pendingSwings.drop(1), ballAt = null, rejectedAt = null)))
     }
 
     /** Adds a shot the player hit that no device detected, from where they stood when they chose to add it. */
     fun addShot(live: LiveRound, clubId: String, rating: ShotRating, position: LatLng, timestampMs: Long): LiveRound {
         if (live.round.complete) return live
         val round = RoundEngine.addShot(live.round, clubId, rating, position, timestampMs)
-        return measured(LiveRound(round, live.tracking.copy(ballAt = null)))
+        return measured(LiveRound(round, live.tracking.copy(ballAt = null, rejectedAt = null)))
     }
 
     /**
@@ -127,8 +170,14 @@ object HoleTracker {
         return measured(live.copy(tracking = live.tracking.copy(pendingSwings = pending.filterIndexed { i, _ -> i != index })))
     }
 
-    /** Drops the oldest pending swing, for practice swings. */
-    fun discardPending(live: LiveRound): LiveRound = deletePendingSwing(live, 0)
+    /**
+     * Drops the swing waiting for a club because it wasn't a shot: the player said so, backed out, took too long, or walked away.
+     * The player has to move [REJECT_MOVE_METERS] from where it was before another swing is suggested.
+     */
+    fun discardPending(live: LiveRound): LiveRound {
+        val swing = live.tracking.pendingSwings.firstOrNull() ?: return live
+        return measured(live.copy(tracking = live.tracking.copy(pendingSwings = emptyList(), rejectedAt = swing.position)))
+    }
 
     /** Scores the hole with [putts] putts and moves on to the next one, with nothing tracked yet. */
     fun finishHole(live: LiveRound, putts: Int, strokeAdjustment: Int = 0): LiveRound {

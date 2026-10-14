@@ -145,15 +145,57 @@ class RoundEngineTest {
     }
 
     @Test
-    fun swingsInTheSameSpotAreOnePendingSwing() {
+    fun aNewSwingReplacesTheOneWaiting() {
         var s = HoleTracker.onPosition(start(), tee)
         repeat(5) { s = HoleTracker.onSwingDetected(s, north(tee, it * 0.5), 1_000L + it * 20_000L) }
-        s = HoleTracker.onSwingDetected(s, north(tee, 1.0), 300_000L)
-        assertEquals(1, s.tracking.pendingSwings.size)
-        assertEquals(300_000L, s.tracking.pendingSwings.single().timestampMs)
 
-        s = HoleTracker.onSwingDetected(s, north(tee, 100.0), 400_000L)
-        assertEquals(2, s.tracking.pendingSwings.size)
+        assertEquals(1, s.tracking.pendingSwings.size)
+        assertEquals(81_000L, s.tracking.pendingSwings.single().timestampMs)
+    }
+
+    @Test
+    fun aSwingTheyTurnedDownBlocksAnotherUntilTheyMoveSixMeters() {
+        var s = HoleTracker.onPosition(start(), tee)
+        s = HoleTracker.discardPending(HoleTracker.onSwingDetected(s, tee, 1_000L))
+
+        assertEquals(0, HoleTracker.onSwingDetected(s, north(tee, 5.0), 40_000L).tracking.pendingSwings.size)
+        assertEquals(1, HoleTracker.onSwingDetected(s, north(tee, 7.0), 40_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun aSwingWaitingForAClubIsDroppedWhenThePlayerMovesMoreThanTenMeters() {
+        var s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
+
+        s = HoleTracker.onPosition(s, north(tee, 9.0))
+        assertEquals(1, s.pendingSwings.size)
+        s = HoleTracker.onPosition(s, north(tee, 11.0))
+
+        assertTrue(s.pendingSwings.isEmpty())
+        assertTrue(s.shots.isEmpty())
+    }
+
+    @Test
+    fun theShotIsPlacedWherethePlayerStandsWhenTheyChooseTheClub() {
+        var s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
+        s = HoleTracker.onPosition(s, north(tee, 4.0))
+
+        s = HoleTracker.confirmShot(s, "driver", ShotRating.Good)
+
+        assertEquals(north(tee, 4.0), s.shots.single().from)
+        assertEquals(1_000L, s.shots.single().timestampMs)
+    }
+
+    @Test
+    fun noSwingIsSuggestedOnceTheBallIsMarkedOrBeforeTheNextTee() {
+        val shot = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+        val ball = north(tee, 150.0)
+        val putting = HoleTracker.markBallHere(HoleTracker.onPosition(shot, ball))
+        assertEquals(0, HoleTracker.onSwingDetected(putting, ball, 60_000L).pendingSwings.size)
+
+        val walking = HoleTracker.onPosition(HoleTracker.finishHole(HoleTracker.markOnGreen(putting), putts = 2), north(course.holes[1].tee, 100.0))
+        assertEquals(0, HoleTracker.onSwingDetected(walking, north(course.holes[1].tee, 100.0), 90_000L).pendingSwings.size)
+        val atTheTee = HoleTracker.onPosition(walking, course.holes[1].tee)
+        assertEquals(1, HoleTracker.onSwingDetected(atTheTee, course.holes[1].tee, 90_000L).pendingSwings.size)
     }
 
     @Test
@@ -172,10 +214,8 @@ class RoundEngineTest {
         var s = HoleTracker.onPosition(start(), far)
         assertTrue(HoleTracker.isWalkingToTee(s))
 
-        s = HoleTracker.onSwingDetected(s, far, 1_000L)
-        assertEquals(false, HoleTracker.isWalkingToTee(s))
-
-        s = HoleTracker.confirmShot(s, "driver", ShotRating.Good)
+        // A shot added by hand starts the hole wherever the player is.
+        s = HoleTracker.addShot(s, "driver", ShotRating.Good, far, 1_000L)
         assertEquals(false, HoleTracker.isWalkingToTee(s))
     }
 
@@ -287,7 +327,7 @@ class RoundEngineTest {
     @Test
     fun anAddedShotIsOnlyInTheRoundOnceItHasAClub() {
         val atTheTee = HoleTracker.onPosition(start(), tee)
-        val withOldSwing = HoleTracker.onSwingDetected(atTheTee, north(tee, 250.0), 2_000L)
+        val withOldSwing = HoleTracker.onSwingDetected(atTheTee, north(tee, 5.0), 2_000L)
 
         val added = HoleTracker.addShot(withOldSwing, "driver", ShotRating.Good, tee, 4_000L)
 
@@ -297,7 +337,7 @@ class RoundEngineTest {
         assertEquals(1, shot.strokeNumber)
         // The swing the watch detected is still waiting.
         assertEquals(listOf(2_000L), added.pendingSwings.map { it.timestampMs })
-        assertEquals(273, shot.distanceYards)
+        assertEquals(5, shot.distanceYards)
     }
 
     @Test
@@ -450,12 +490,45 @@ class RoundEngineTest {
     }
 
     @Test
+    fun swingingAtTheNextTeeAfterFinishingTrackingSavesTheHoleAndStartsTheNext() {
+        val shot = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+        val ball = north(tee, 280.0)
+        val putting = HoleTracker.markBallHere(HoleTracker.onPosition(shot, ball))
+        val nextTee = course.holes[1].tee
+
+        // On the way, nothing is suggested and the hole isn't saved.
+        val walking = HoleTracker.onPosition(putting, north(nextTee, 100.0))
+        assertEquals(0, HoleTracker.onSwingDetected(walking, north(nextTee, 100.0), 120_000L).pendingSwings.size)
+        assertEquals(1, walking.currentHole.ref)
+
+        val swung = HoleTracker.onSwingDetected(HoleTracker.onPosition(walking, nextTee), nextTee, 200_000L)
+
+        assertEquals(2, swung.currentHole.ref)
+        assertEquals(1, swung.pendingSwings.size)
+        assertEquals(1, swung.completedHoles.size)
+        assertEquals(1, swung.completedHoles.single().shots.size)
+        assertEquals(null, swung.ballAt)
+    }
+
+    @Test
+    fun swingingAtTheNextTeeAfterReachingTheGreenSavesTheHoleToo() {
+        val onGreen = HoleTracker.markOnGreen(HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good))
+        val nextTee = course.holes[1].tee
+
+        val swung = HoleTracker.onSwingDetected(HoleTracker.onPosition(onGreen, nextTee), nextTee, 200_000L)
+
+        assertEquals(2, swung.currentHole.ref)
+        assertEquals(1, swung.pendingSwings.size)
+    }
+
+    @Test
     fun aSwingCountsForTheHoleInPlayWhereverThePlayerStands() {
         // Hole 1's ball ends up in hole 2's fairway, and the next swing is there.
         val onHoleTwoGround = LatLng(tee.lat, tee.lon + 0.01)
-        val atHoleTwo = HoleTracker.onPosition(start(), onHoleTwoGround)
+        val firstShot = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+        val atHoleTwo = HoleTracker.onPosition(firstShot, onHoleTwoGround)
 
-        val swung = HoleTracker.onSwingDetected(atHoleTwo, onHoleTwoGround, 1_000L)
+        val swung = HoleTracker.onSwingDetected(atHoleTwo, onHoleTwoGround, 60_000L)
 
         assertEquals(1, swung.currentHole.ref)
         assertEquals(1, swung.pendingSwings.size)
@@ -463,9 +536,10 @@ class RoundEngineTest {
 
     @Test
     fun aSwingCountsForTheHoleTheRoundWasMovedTo() {
-        val movedOn = HoleTracker.onPosition(HoleTracker.goToHole(start(), 3), tee)
+        val thirdTee = course.holes[2].tee
+        val movedOn = HoleTracker.onPosition(HoleTracker.goToHole(start(), 3), thirdTee)
 
-        val swung = HoleTracker.onSwingDetected(movedOn, tee, 1_000L)
+        val swung = HoleTracker.onSwingDetected(movedOn, thirdTee, 1_000L)
 
         assertEquals(3, swung.currentHole.ref)
         assertEquals(1, swung.pendingSwings.size)
@@ -505,7 +579,7 @@ class RoundEngineTest {
 
         assertEquals(164, marked.shots.single().distanceYards)
         // A shot after it measures from its own start, and the mark was for the one before.
-        val next = HoleTracker.confirmShot(HoleTracker.onSwingDetected(marked, ball, 2_000L), "pw", ShotRating.Good)
+        val next = HoleTracker.addShot(marked, "pw", ShotRating.Good, ball, 2_000L)
         assertEquals(null, next.ballAt)
         assertEquals(164, next.shots.first().distanceYards)
     }
@@ -519,13 +593,16 @@ class RoundEngineTest {
 
     @Test
     fun deletingAShotRenumbersTheRest() {
-        var s = HoleTracker.onPosition(start(), tee)
-        for (i in 1..3) s = HoleTracker.confirmShot(HoleTracker.onSwingDetected(s, north(tee, i * 50.0), i * 1_000L), "7i", ShotRating.Good)
+        var s = start()
+        for (i in 1..3) {
+            val spot = north(tee, (i - 1) * 50.0)
+            s = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(s, spot), spot, i * 1_000L), "7i", ShotRating.Good)
+        }
 
         val deleted = HoleTracker.deleteShot(s, strokeNumber = 2)
 
         assertEquals(listOf(1, 2), deleted.shots.map { it.strokeNumber })
-        assertEquals(north(tee, 150.0), deleted.shots.last().from)
+        assertEquals(north(tee, 100.0), deleted.shots.last().from)
         assertEquals(s, HoleTracker.deleteShot(s, strokeNumber = 9))
     }
 

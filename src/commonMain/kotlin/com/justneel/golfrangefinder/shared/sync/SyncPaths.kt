@@ -18,6 +18,9 @@ object SyncPaths {
     const val SETTINGS = "/settings"
     const val IMAGERY_PREFIX = "/imagery"
 
+    /** The start of the path of every exercise summary the watch sends. */
+    const val EXERCISE_PREFIX = "/exercise/"
+
     /** The start of the path of every round copy. */
     const val ROUND_COPIES_PREFIX = "/round/"
 
@@ -68,6 +71,11 @@ object SyncPaths {
 
     /** The start of the paths of both devices' copies of a round. Use it to find or delete them together. */
     fun roundCopies(roundId: String) = "$ROUND_COPIES_PREFIX$roundId/"
+
+    /** Where the watch puts the [com.justneel.golfrangefinder.shared.exercise.ExerciseSummary] of a round. */
+    fun exercise(roundId: String) = "$EXERCISE_PREFIX$roundId"
+
+    fun isExercise(path: String) = path.startsWith(EXERCISE_PREFIX) && path.length > EXERCISE_PREFIX.length
 
     fun isCourse(path: String) = path.startsWith("$COURSES_PREFIX/")
     fun isImagery(path: String) = path.startsWith("$IMAGERY_PREFIX/")

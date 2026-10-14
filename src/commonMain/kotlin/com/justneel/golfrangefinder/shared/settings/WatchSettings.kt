@@ -8,18 +8,27 @@ import kotlinx.serialization.json.Json
 data class WatchSettings(
     /** Ask for a thumbs up or down after each shot. When off, every shot counts as a good hit and the thumbs step is skipped. */
     val rateHits: Boolean = true,
+    /** Detect swings on the watch and ask for a club. When off, shots are added by hand. */
+    val autoShotTracking: Boolean = true,
     /** Buzz the watch when it detects a swing. */
     val swingVibration: Boolean = true,
+    /** Debug builds only: how easily the watch detects a swing, from [MIN_SWING_SENSITIVITY] (hard) to [MAX_SWING_SENSITIVITY] (easy). 0 is the normal setting. */
+    val swingSensitivity: Int = 0,
     /** Debug builds only: record the watch's motion readings around each swing and send them to the phone. */
     val recordSwingData: Boolean = false,
     /** Debug builds only: the watch follows the phone's virtual player instead of reading its own GPS and compass. */
     val simulateLocation: Boolean = false,
     /** Draw the aerial images the phone sent. When off, the watch draws every map from the hole's shapes, and keeps the images it has until the round ends. */
     val aerialImagery: Boolean = true,
+    /** Record the round as a golf exercise on the watch (heart rate, calories, steps), and write it to Health Connect on the phone. */
+    val recordExercise: Boolean = false,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        const val MIN_SWING_SENSITIVITY = -5
+        const val MAX_SWING_SENSITIVITY = 5
+
         // Every field is written, even at its default, so a setting that goes back to its default is still a change the watch hears about.
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
