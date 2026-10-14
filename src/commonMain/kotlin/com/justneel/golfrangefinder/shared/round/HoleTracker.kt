@@ -53,7 +53,14 @@ object HoleTracker {
     const val ARRIVE_AT_TEE_METERS = 20.0
 
     /**
-     * Records the player's position. Marks the player as on the green when they reach it after hitting at least one shot.
+     * A player this close to the green, in meters, has reached it. That is the green and its edge plus room for the GPS, which
+     * is often off by several meters. With no mapped green, it's this close to the end of the hole line.
+     */
+    const val GREEN_REACH_METERS = 9.144
+
+    /**
+     * Records the player's position. Marks the player as on the green when they reach it, within [GREEN_REACH_METERS] of it,
+     * whether or not any shot was recorded, since the watch can miss swings.
      * A swing waiting for a club is dropped as not a shot once the player is more than [ABANDON_MOVE_METERS] from where it was detected.
      */
     fun onPosition(live: LiveRound, position: LatLng): LiveRound {
@@ -61,9 +68,7 @@ object HoleTracker {
         val waiting = tracking.pendingSwings.firstOrNull()
         val abandoned = waiting != null && Geo.distanceMeters(waiting.position, position) > ABANDON_MOVE_METERS
         val moved = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
-        val reachedGreen = !round.complete && tracking.greenEntry == null &&
-            (round.shots.isNotEmpty() || moved.pendingSwings.isNotEmpty()) &&
-            round.currentHole.isOnGreen(position)
+        val reachedGreen = !round.complete && tracking.greenEntry == null && round.currentHole.distanceToGreenMeters(position) <= GREEN_REACH_METERS
         val next = if (reachedGreen) live.copy(tracking = moved.copy(greenEntry = position)) else live.copy(tracking = moved)
         return if (reachedGreen || abandoned) measured(next) else next
     }
@@ -147,13 +152,14 @@ object HoleTracker {
 
     /**
      * Says the last shot ended where the player stands, so its distance is measured to the ball and not to where the
-     * player first stepped onto the green. It needs a confirmed shot with no swing waiting after it.
+     * player first stepped onto the green. It needs a confirmed shot with no swing waiting after it. The player is putting
+     * now, so it counts as being on the green, which is what offers Save hole.
      */
     fun markBallHere(live: LiveRound): LiveRound {
         val (round, tracking) = live
         val here = tracking.position ?: return live
         if (round.complete || round.shots.isEmpty() || tracking.pendingSwings.isNotEmpty()) return live
-        return measured(live.copy(tracking = tracking.copy(ballAt = here)))
+        return measured(live.copy(tracking = tracking.copy(ballAt = here, greenEntry = tracking.greenEntry ?: here)))
     }
 
     /** Removes the confirmed shot with [strokeNumber]. The shots after it move up a number. */

@@ -436,9 +436,37 @@ class RoundEngineTest {
     }
 
     @Test
-    fun standingOnTheGreenBeforeHittingDoesNotCompleteTheHole() {
+    fun standingOnTheGreenCountsEvenWhenNoShotWasRecorded() {
+        // The watch can miss every swing of a hole. Being on the green still offers Save hole.
         val s = HoleTracker.onPosition(start(), north(tee, 307.0))
-        assertFalse(s.onGreen)
+        assertTrue(s.onGreen)
+    }
+
+    @Test
+    fun aFixJustOffTheGreenStillCountsAsReachingItButOneFarAwayDoesnt() {
+        // The green's far edge is at 315 m. GPS can put a player on it a few meters outside.
+        assertTrue(HoleTracker.onPosition(start(), north(tee, 322.0)).onGreen)
+        assertFalse(HoleTracker.onPosition(start(), north(tee, 335.0)).onGreen)
+        assertFalse(HoleTracker.onPosition(start(), tee).onGreen)
+    }
+
+    @Test
+    fun aHoleWithNoMappedGreenIsReachedNearTheEndOfItsLine() {
+        val unmapped = LiveRound(RoundEngine.start(Course(1, "Test", listOf(hole(1).copy(green = null))), 1, "r1", 0L))
+        assertFalse(HoleTracker.onPosition(unmapped, north(tee, 250.0)).onGreen)
+        assertTrue(HoleTracker.onPosition(unmapped, north(tee, 295.0)).onGreen)
+    }
+
+    @Test
+    fun sayingWhereTheBallIsCountsAsBeingOnTheGreen() {
+        val shot = HoleTracker.confirmShot(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L), "driver", ShotRating.Good)
+        val atTheChip = HoleTracker.onPosition(shot, north(tee, 270.0))
+        assertFalse(atTheChip.onGreen)
+
+        val marked = HoleTracker.markBallHere(atTheChip)
+
+        assertTrue(marked.onGreen)
+        assertEquals(north(tee, 270.0), marked.tracking.ballAt)
     }
 
     @Test
