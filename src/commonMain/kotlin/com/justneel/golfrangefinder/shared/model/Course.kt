@@ -65,6 +65,7 @@ data class Course(
  * @property bunkers Bunker outlines.
  * @property water Water hazard outlines.
  * @property tees Tee box outlines, when the course maps them.
+ * @property elevation Ground height at the line's points, the green and the pin.
  */
 @Serializable
 data class Hole(
@@ -82,6 +83,8 @@ data class Hole(
     val par: Int? = null,
     /** Tee box outlines from OSM `golf=tee` areas. Many courses don't map them. */
     val tees: List<List<LatLng>> = emptyList(),
+    /** The ground height along the hole, or null when the server has none for it. */
+    val elevation: HoleElevation? = null,
 ) {
     /**
      * How far [p] is from the part of the course this hole uses: zero on the line of play or inside the fairway, green,
