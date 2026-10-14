@@ -106,6 +106,17 @@ class ClubSwingTest {
     }
 
     @Test
+    fun aChoiceIsLabeledWithTheClubAndTheSwing() {
+        val club = bag.find("pw")!!
+        assertEquals("7i", com.justneel.golfrangefinder.shared.round.ClubChoice(bag.find("7i")!!).label())
+        assertEquals("PW", com.justneel.golfrangefinder.shared.round.ClubChoice(club).label())
+        assertEquals("PW · Half swing", com.justneel.golfrangefinder.shared.round.ClubChoice(club, club.swing("half-swing")).label())
+        // A long name is cut for a small screen.
+        assertEquals("PW · Shortened…", com.justneel.golfrangefinder.shared.round.ClubChoice(club, club.swing("shortened-half-swing")).label(maxSwingChars = 10))
+        assertEquals("PW · Mini swing", com.justneel.golfrangefinder.shared.round.ClubChoice(club, club.swing("mini-swing")).label(maxSwingChars = 10))
+    }
+
+    @Test
     fun theClubSuggestionIsTheClubOfTheChoice() {
         assertEquals("pw", ClubSuggester.suggest(bag, emptyMap(), 62, firstShotOfHole = false, nearBunker = false)?.id)
     }

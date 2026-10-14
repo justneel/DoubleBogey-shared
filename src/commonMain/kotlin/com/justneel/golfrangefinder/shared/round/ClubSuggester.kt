@@ -7,7 +7,17 @@ import com.justneel.golfrangefinder.shared.club.Swing
 import kotlin.math.abs
 
 /** A club and, for a club with swings, the swing to use. A null swing is the full swing. */
-data class ClubChoice(val club: Club, val swing: Swing? = null)
+data class ClubChoice(val club: Club, val swing: Swing? = null) {
+    /**
+     * What to show for the choice: the club's short name, such as "7i", and for a swing, a dot and the swing's name, such as
+     * "PW · Half swing". A long swing name is cut to [maxSwingChars] characters, with an ellipsis, for a small screen.
+     */
+    fun label(maxSwingChars: Int = Int.MAX_VALUE): String {
+        val name = swing?.name ?: return club.shortName
+        val shown = if (name.length > maxSwingChars) name.take(maxSwingChars - 1).trimEnd() + "…" else name
+        return "${club.shortName} · $shown"
+    }
+}
 
 /** Picks the club to preselect when the player confirms a shot. */
 object ClubSuggester {
