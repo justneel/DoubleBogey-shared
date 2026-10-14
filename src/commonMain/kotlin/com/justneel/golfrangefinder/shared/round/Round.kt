@@ -23,6 +23,8 @@ data class Shot(
     val distanceYards: Int? = null,
     /** Where the ball ended: where the player hit the next shot, or where they said the last shot ended or first stood on the green. Null until that's known. */
     val to: LatLng? = null,
+    /** Which of the club's swings it was (see `Swing`), or null for a full swing and for a club with no swings. */
+    val swingId: String? = null,
 ) {
     /**
      * [distanceYards] when it's a real shot distance, otherwise null. A shot that went almost nowhere, such as one

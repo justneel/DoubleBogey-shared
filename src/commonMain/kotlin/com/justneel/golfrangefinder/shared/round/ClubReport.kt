@@ -3,7 +3,27 @@ package com.justneel.golfrangefinder.shared.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** What the saved rounds say about one club. */
+/** Which of a club's shots a report is about. */
+sealed interface SwingFilter {
+    fun matches(shot: Shot): Boolean
+
+    /** Every shot with the club, whatever the swing. */
+    data object All : SwingFilter {
+        override fun matches(shot: Shot) = true
+    }
+
+    /** The shots with no swing: the full swing. */
+    data object Full : SwingFilter {
+        override fun matches(shot: Shot) = shot.swingId == null
+    }
+
+    /** The shots with one of the club's swings. */
+    data class Only(val swingId: String) : SwingFilter {
+        override fun matches(shot: Shot) = shot.swingId == swingId
+    }
+}
+
+/** What the saved rounds say about one club, or about one of its swings. */
 data class ClubReport(
     val clubId: String,
     /** Every shot hit with the club, including ones with no distance worth reporting. */
@@ -28,8 +48,8 @@ data class ClubReport(
     companion object {
         const val MIN_SHOTS_FOR_SPREAD = 3
 
-        fun of(clubId: String, rounds: List<Round>): ClubReport {
-            val shots = rounds.flatMap { it.allShots }.filter { it.clubId == clubId }
+        fun of(clubId: String, rounds: List<Round>, swing: SwingFilter = SwingFilter.All): ClubReport {
+            val shots = rounds.flatMap { it.allShots }.filter { it.clubId == clubId && swing.matches(it) }
             val distances = shots.mapNotNull { it.measuredDistanceYards }
             val good = shots.filter { it.rating == ShotRating.Good }.mapNotNull { it.measuredDistanceYards }
             val bad = shots.filter { it.rating == ShotRating.Bad }.mapNotNull { it.measuredDistanceYards }
@@ -37,7 +57,7 @@ data class ClubReport(
             return ClubReport(
                 clubId = clubId,
                 shotCount = shots.size,
-                roundCount = rounds.count { round -> round.allShots.any { it.clubId == clubId } },
+                roundCount = rounds.count { round -> round.allShots.any { it.clubId == clubId && swing.matches(it) } },
                 measuredCount = distances.size,
                 averageYards = mean?.roundToInt(),
                 longestYards = distances.maxOrNull(),

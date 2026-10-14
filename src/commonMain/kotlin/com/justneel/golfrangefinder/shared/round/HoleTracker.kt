@@ -156,18 +156,18 @@ object HoleTracker {
      * Confirms the swing waiting as a shot. The shot is placed where the player stands now, when they chose the club,
      * not where the swing was detected.
      */
-    fun confirmShot(live: LiveRound, clubId: String, rating: ShotRating): LiveRound {
+    fun confirmShot(live: LiveRound, clubId: String, rating: ShotRating, swingId: String? = null): LiveRound {
         val swing = live.tracking.pendingSwings.firstOrNull() ?: return live
         val from = live.tracking.position ?: swing.position
-        val round = RoundEngine.addShot(live.round, clubId, rating, from, swing.timestampMs)
+        val round = RoundEngine.addShot(live.round, clubId, rating, from, swing.timestampMs, swingId)
         // The ball the player marked was for the shot before this one.
         return measured(LiveRound(round, live.tracking.copy(pendingSwings = live.tracking.pendingSwings.drop(1), ballAt = null, rejectedAt = null)))
     }
 
     /** Adds a shot the player hit that no device detected, from where they stood when they chose to add it. */
-    fun addShot(live: LiveRound, clubId: String, rating: ShotRating, position: LatLng, timestampMs: Long): LiveRound {
+    fun addShot(live: LiveRound, clubId: String, rating: ShotRating, position: LatLng, timestampMs: Long, swingId: String? = null): LiveRound {
         if (live.round.complete) return live
-        val round = RoundEngine.addShot(live.round, clubId, rating, position, timestampMs)
+        val round = RoundEngine.addShot(live.round, clubId, rating, position, timestampMs, swingId)
         return measured(LiveRound(round, live.tracking.copy(ballAt = null, rejectedAt = null)))
     }
 

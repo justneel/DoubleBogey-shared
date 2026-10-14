@@ -3,7 +3,11 @@ package com.justneel.golfrangefinder.shared.round
 import com.justneel.golfrangefinder.shared.club.Club
 import com.justneel.golfrangefinder.shared.club.ClubBag
 import com.justneel.golfrangefinder.shared.club.ClubCatalog
+import com.justneel.golfrangefinder.shared.club.Swing
 import kotlin.math.abs
+
+/** A club and, for a club with swings, the swing to use. A null swing is the full swing. */
+data class ClubChoice(val club: Club, val swing: Swing? = null)
 
 /** Picks the club to preselect when the player confirms a shot. */
 object ClubSuggester {
@@ -19,12 +23,20 @@ object ClubSuggester {
      * close to one ([nearBunker]).
      */
     fun suggest(bag: ClubBag, stats: Map<String, ClubStats>, distanceYards: Int, firstShotOfHole: Boolean, nearBunker: Boolean): Club? =
+        suggestShot(bag, stats, distanceYards, firstShotOfHole, nearBunker)?.club
+
+    /**
+     * Like [suggest], and also says which swing, for a club that has swings: each swing is a choice of its own, with the average
+     * of its good hits, or the distance the player aims for it, as how far it goes. The full swing is the choice with no swing,
+     * and goes the club's own good-hit average or typical carry.
+     */
+    fun suggestShot(bag: ClubBag, stats: Map<String, ClubStats>, distanceYards: Int, firstShotOfHole: Boolean, nearBunker: Boolean): ClubChoice? =
         bag.clubs.filter {
             it.id != ClubCatalog.PUTTER_ID &&
                 (firstShotOfHole || it.id != ClubCatalog.DRIVER_ID) &&
                 (nearBunker || it.id != ClubCatalog.SAND_WEDGE_ID)
-        }.minByOrNull { club ->
-            val expected = stats[club.id]?.goodAverageYards ?: club.typicalCarryYards
-            abs(expected - distanceYards)
-        }
+        }.flatMap { club ->
+            listOf(ClubChoice(club, null) to (stats[ClubStats.key(club.id)]?.goodAverageYards ?: club.typicalCarryYards)) +
+                club.swings.map { swing -> ClubChoice(club, swing) to (stats[ClubStats.key(club.id, swing.id)]?.goodAverageYards ?: swing.carryYards) }
+        }.minByOrNull { (_, expected) -> abs(expected - distanceYards) }?.first
 }

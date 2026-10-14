@@ -114,7 +114,7 @@ object RoundEngine {
      * Adds a shot with its club to the hole being played, hit from [position]. It comes after the shots already taken.
      * A shot's distance is set separately, once the end of it is known: see [withLastShotEnd].
      */
-    fun addShot(state: RoundState, clubId: String, rating: ShotRating, position: LatLng, timestampMs: Long): RoundState {
+    fun addShot(state: RoundState, clubId: String, rating: ShotRating, position: LatLng, timestampMs: Long, swingId: String? = null): RoundState {
         if (state.complete) return state
         val shot = Shot(
             holeRef = state.currentHole.ref,
@@ -123,6 +123,7 @@ object RoundEngine {
             rating = rating,
             from = position,
             timestampMs = timestampMs,
+            swingId = swingId,
         )
         return state.copy(shots = state.shots + shot)
     }
