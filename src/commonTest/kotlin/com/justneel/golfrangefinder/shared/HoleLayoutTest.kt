@@ -271,6 +271,34 @@ class WalkLayoutTest {
     }
 
     @Test
+    fun thePlayerStaysLowOnTheMapAndTheTeeIsAheadOfThem() {
+        val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.WatchWalk
+        val far = next.copy(line = listOf(north(player, 300.0), north(player, 420.0)))
+        val near = next.copy(line = listOf(north(player, 25.0), north(player, 140.0)))
+
+        for (hole in listOf(far, near)) {
+            val scene = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(hole, player, headingDegrees = 0.0)
+            // The player is on the line down the middle of the map, in its lower part, with the tee above them and on the map.
+            assertEquals((frame.mapLeft + frame.mapRight) / 2, scene.player.x, 0.01)
+            assertTrue(scene.player.y > frame.mapTop + (frame.mapBottom - frame.mapTop) * 0.7)
+            assertTrue(scene.tee.y < scene.player.y)
+            assertTrue(scene.tee.y >= frame.mapTop)
+        }
+    }
+
+    @Test
+    fun theTeeStaysOnTheMapWhateverWayThePlayerFaces() {
+        val frame = com.justneel.golfrangefinder.shared.scene.SceneFrame.WatchWalk
+        val hole = next.copy(line = listOf(north(player, 80.0), north(player, 200.0)))
+
+        for (heading in listOf(0.0, 90.0, 180.0, 270.0)) {
+            val scene = com.justneel.golfrangefinder.shared.scene.WalkLayout.build(hole, player, headingDegrees = heading)
+            assertTrue(scene.tee.x in frame.mapLeft..frame.mapRight, "x at $heading")
+            assertTrue(scene.tee.y in frame.mapTop..frame.mapBottom, "y at $heading")
+        }
+    }
+
+    @Test
     fun withoutACompassThereIsNoTurnAdvice() {
         assertEquals(null, com.justneel.golfrangefinder.shared.scene.WalkLayout.build(next, player).turnDegrees)
     }

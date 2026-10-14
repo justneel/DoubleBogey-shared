@@ -4,8 +4,8 @@ import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.geo.LocalPoint
 import com.justneel.golfrangefinder.shared.model.Hole
+import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -35,6 +35,13 @@ object WalkLayout {
     private const val HOLE_PREVIEW_METERS = 45.0
 
     private const val MAX_SCALE = 3.0
+    private const val MIN_SCALE = 0.05
+
+    /** The player stands this far down the map area, so most of it shows what is ahead. */
+    private const val PLAYER_HEIGHT_FRACTION = 0.8
+
+    /** The tee is kept this far inside the edge of the map, so its marker and distance fit. */
+    private const val TEE_ROOM = 0.85
     private const val DEFAULT_ACCURACY_M = 4.0
     private const val MIN_ACCURACY_RADIUS = 6.0
     private const val MAX_ACCURACY_RADIUS = 30.0
@@ -70,24 +77,26 @@ object WalkLayout {
             return LocalPoint(x = l.x * uy - l.y * ux, y = l.x * ux + l.y * uy)
         }
 
-        val fitPoints = listOf(player, teePoint) + next.tees.flatten() + preview
-        val rotated = fitPoints.map(::rotate)
-        val minX = rotated.minOf { it.x }
-        val maxX = rotated.maxOf { it.x }
-        val minY = rotated.minOf { it.y }
-        val maxY = rotated.maxOf { it.y }
-        val w = max(maxX - minX, 1.0)
-        val h = max(maxY - minY, 1.0)
-        val scale = min(min((frame.mapRight - frame.mapLeft) / w, (frame.mapBottom - frame.mapTop) / h), MAX_SCALE)
+        // Like a navigation app, the player stays low on the screen and the map shows what is ahead. The scale is the
+        // biggest one that still keeps the tee on the map, so the walk fills the screen without leaving it.
+        val anchorX = (frame.mapLeft + frame.mapRight) / 2
+        val anchorY = frame.mapTop + (frame.mapBottom - frame.mapTop) * PLAYER_HEIGHT_FRACTION
+        val tee = rotate(teePoint)
+        val limits = listOf(
+            if (tee.y > 0.0) (anchorY - frame.mapTop) / tee.y else (frame.mapBottom - anchorY) / -tee.y,
+            if (tee.x != 0.0) (frame.mapRight - frame.mapLeft) / 2 / abs(tee.x) else Double.MAX_VALUE,
+        ).map { if (it.isNaN() || it < 0.0) Double.MAX_VALUE else it }
+        val scale = (limits.min() * TEE_ROOM).coerceIn(MIN_SCALE, MAX_SCALE)
+        // The player is the origin of the rotated frame, so the placement puts that origin at the anchor.
         val placement = ScenePlacement(
             player = player,
             forwardX = ux,
             forwardY = uy,
             unitsPerMeter = scale,
-            centerX = (frame.mapLeft + frame.mapRight) / 2,
-            midX = (minX + maxX) / 2,
-            top = frame.mapTop + ((frame.mapBottom - frame.mapTop) - h * scale) / 2,
-            maxY = maxY,
+            centerX = anchorX,
+            midX = 0.0,
+            top = anchorY,
+            maxY = 0.0,
         )
 
         return WalkScene(
