@@ -142,7 +142,7 @@ object RoundEngine {
     fun withLastShotEnd(state: RoundState, lastShotEnd: LatLng?): RoundState {
         val updated = state.shots.mapIndexed { i, shot ->
             val nextStart = state.shots.getOrNull(i + 1)?.from ?: lastShotEnd
-            shot.copy(distanceYards = nextStart?.let { Geo.distanceYards(shot.from, it).roundToInt() })
+            shot.copy(distanceYards = nextStart?.let { Geo.distanceYards(shot.from, it).roundToInt() }, to = nextStart)
         }
         return if (updated == state.shots) state else state.copy(shots = updated)
     }

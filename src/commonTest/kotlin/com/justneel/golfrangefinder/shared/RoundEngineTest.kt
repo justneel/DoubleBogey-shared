@@ -578,6 +578,7 @@ class RoundEngineTest {
         val marked = HoleTracker.markBallHere(HoleTracker.onPosition(firstShot, ball))
 
         assertEquals(164, marked.shots.single().distanceYards)
+        assertEquals(ball, marked.shots.single().to)
         // A shot after it measures from its own start, and the mark was for the one before.
         val next = HoleTracker.addShot(marked, "pw", ShotRating.Good, ball, 2_000L)
         assertEquals(null, next.ballAt)

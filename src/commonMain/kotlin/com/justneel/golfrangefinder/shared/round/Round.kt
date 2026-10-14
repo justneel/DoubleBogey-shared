@@ -10,6 +10,7 @@ enum class ShotRating { Good, Bad }
  *
  * @property distanceYards How far the ball traveled, measured to where the player hit the next shot
  * (or reached the green). Null until that's known.
+ * @property to Where the ball ended up. Together with [from], it's what a replay of the round draws.
  */
 @Serializable
 data class Shot(
@@ -20,6 +21,8 @@ data class Shot(
     val from: LatLng,
     val timestampMs: Long,
     val distanceYards: Int? = null,
+    /** Where the ball ended: where the player hit the next shot, or where they said the last shot ended or first stood on the green. Null until that's known. */
+    val to: LatLng? = null,
 ) {
     /**
      * [distanceYards] when it's a real shot distance, otherwise null. A shot that went almost nowhere, such as one
