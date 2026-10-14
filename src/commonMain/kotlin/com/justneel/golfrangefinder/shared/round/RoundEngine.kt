@@ -32,6 +32,8 @@ data class RoundState(
     val revisionInfo: RevisionInfo = RevisionInfo(),
     /** True when the player ended the round without saving it. Each device then drops the round instead of adding it to its history. */
     val discarded: Boolean = false,
+    /** Penalty strokes added so far on the current hole. They're scored with the hole, and start over on the next one. */
+    val penaltyStrokes: Int = 0,
 ) {
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
@@ -58,6 +60,7 @@ data class RoundSnapshot(
     val revisionInfo: RevisionInfo = RevisionInfo(),
     val teeId: String? = null,
     val discarded: Boolean = false,
+    val penaltyStrokes: Int = 0,
 )
 
 /**
@@ -78,6 +81,7 @@ object RoundEngine {
         revisionInfo = state.revisionInfo,
         teeId = state.teeId,
         discarded = state.discarded,
+        penaltyStrokes = state.penaltyStrokes,
     )
 
     /** Rebuilds a round from a snapshot. Returns null if the snapshot doesn't fit the course. */
@@ -98,6 +102,7 @@ object RoundEngine {
             teeId = snapshot.teeId,
             revisionInfo = snapshot.revisionInfo,
             discarded = snapshot.discarded,
+            penaltyStrokes = snapshot.penaltyStrokes,
         )
     }
 
@@ -148,14 +153,30 @@ object RoundEngine {
         return if (updated == state.shots) state else state.copy(shots = updated)
     }
 
-    /** Scores the hole with [putts] putts. */
-    fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int = 0): RoundState {
+    /**
+     * Adds [count] penalty strokes to the hole being played. They come on top of the shots, and are scored with the hole. A
+     * negative [count] takes some off, down to none.
+     */
+    fun addPenaltyStrokes(state: RoundState, count: Int): RoundState {
+        if (state.complete) return state
+        return state.copy(penaltyStrokes = (state.penaltyStrokes + count).coerceIn(0, MAX_PENALTY_STROKES))
+    }
+
+    /** The most penalty strokes a hole takes. */
+    const val MAX_PENALTY_STROKES = 9
+
+    /**
+     * Scores the hole with [putts] putts. The penalty strokes are the ones added so far, unless [penalties] says how many there
+     * are in all, which is what a player who sets them on the screen that saves the hole means.
+     */
+    fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int = 0, penalties: Int? = null): RoundState {
         if (state.complete) return state
         // The count of shots to the green can't go below zero, however many strokes are taken off.
         val adjustment = strokeAdjustment.coerceAtLeast(-state.shots.size)
         val score = HoleScore(
             state.currentHole.ref, state.shots, putts.coerceAtLeast(0),
             par = state.currentHole.par, strokeAdjustment = adjustment,
+            penalties = (penalties ?: state.penaltyStrokes).coerceIn(0, MAX_PENALTY_STROKES),
         )
         val completed = state.completedHoles + score
         // The next hole starts as soon as this one is scored.
@@ -163,9 +184,9 @@ object RoundEngine {
         val scored = completed.map { it.holeRef }.toSet()
         val nextIndex = (state.holeIndex + 1..state.holes.lastIndex).firstOrNull { state.holes[it].ref !in scored }
         return if (nextIndex == null) {
-            state.copy(completedHoles = completed, shots = emptyList(), complete = true)
+            state.copy(completedHoles = completed, shots = emptyList(), penaltyStrokes = 0, complete = true)
         } else {
-            state.copy(completedHoles = completed, holeIndex = nextIndex, shots = emptyList())
+            state.copy(completedHoles = completed, holeIndex = nextIndex, shots = emptyList(), penaltyStrokes = 0)
         }
     }
 
@@ -178,7 +199,7 @@ object RoundEngine {
     fun goToHole(state: RoundState, holeRef: Int): RoundState {
         val index = state.holes.indexOfFirst { it.ref == holeRef }
         if (state.complete || index <= state.holeIndex) return state
-        return state.copy(holeIndex = index, shots = emptyList())
+        return state.copy(holeIndex = index, shots = emptyList(), penaltyStrokes = 0)
     }
 
     /**
@@ -188,15 +209,20 @@ object RoundEngine {
      * with [shotCount] strokes before putts. A hole that already has recorded shots keeps them, with the difference
      * to [shotCount] kept as strokes without a shot.
      */
-    fun editHoleScore(state: RoundState, holeRef: Int, shotCount: Int, putts: Int): RoundState {
+    fun editHoleScore(state: RoundState, holeRef: Int, shotCount: Int, putts: Int, penalties: Int? = null): RoundState {
         val hole = state.holes.firstOrNull { it.ref == holeRef } ?: return state
         if (hole.ref == state.currentHole.ref && !state.complete) {
             // The hole in play is scored from wherever the player is, the same as saving it on the green.
-            return finishHole(state, putts, strokeAdjustment = shotCount - state.shots.size)
+            return finishHole(state, putts, strokeAdjustment = shotCount - state.shots.size, penalties = penalties)
         }
-        val shots = state.completedHoles.firstOrNull { it.holeRef == holeRef }?.shots.orEmpty()
+        val saved = state.completedHoles.firstOrNull { it.holeRef == holeRef }
+        val shots = saved?.shots.orEmpty()
         val count = shotCount.coerceAtLeast(0)
-        val score = HoleScore(holeRef, shots, putts.coerceAtLeast(0), par = hole.par, strokeAdjustment = count - shots.size)
+        // A score fixed without saying anything about penalties keeps the ones the hole has.
+        val score = HoleScore(
+            holeRef, shots, putts.coerceAtLeast(0), par = hole.par, strokeAdjustment = count - shots.size,
+            penalties = (penalties ?: saved?.penalties ?: 0).coerceIn(0, MAX_PENALTY_STROKES),
+        )
         val order = state.holes.map { it.ref }
         val completed = (state.completedHoles.filterNot { it.holeRef == holeRef } + score).sortedBy { order.indexOf(it.holeRef) }
         return state.copy(completedHoles = completed)

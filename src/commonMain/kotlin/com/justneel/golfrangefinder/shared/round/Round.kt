@@ -54,8 +54,10 @@ data class HoleScore(
      * recorded by mistake. They're part of the score, but there is no [Shot] for them.
      */
     val strokeAdjustment: Int = 0,
+    /** Penalty strokes the player added on the hole, such as for a ball in the water. They count in [strokes]. */
+    val penalties: Int = 0,
 ) {
-    val strokes: Int get() = shots.size + strokeAdjustment + putts
+    val strokes: Int get() = shots.size + strokeAdjustment + putts + penalties
 }
 
 @Serializable

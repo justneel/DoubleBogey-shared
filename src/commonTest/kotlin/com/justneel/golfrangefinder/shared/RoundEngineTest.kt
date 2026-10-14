@@ -511,6 +511,76 @@ class RoundEngineTest {
     }
 
     @Test
+    fun penaltyStrokesAddUpAndCountInTheScoreOfTheHole() {
+        var s = afterAShot()
+        s = HoleTracker.addPenaltyStrokes(s, 1)
+        s = HoleTracker.addPenaltyStrokes(s, 2)
+        assertEquals(3, s.round.penaltyStrokes)
+
+        val saved = HoleTracker.finishHole(HoleTracker.markOnGreen(s), putts = 2)
+        val score = saved.completedHoles.single()
+        assertEquals(3, score.penalties)
+        // One shot, two putts and three penalty strokes.
+        assertEquals(6, score.strokes)
+        // The next hole starts with none.
+        assertEquals(0, saved.round.penaltyStrokes)
+    }
+
+    @Test
+    fun penaltyStrokesStayWithinNoneAndTheMostAHoleTakes() {
+        var s = start()
+        s = HoleTracker.addPenaltyStrokes(s, -3)
+        assertEquals(0, s.round.penaltyStrokes)
+        s = HoleTracker.addPenaltyStrokes(s, 50)
+        assertEquals(RoundEngine.MAX_PENALTY_STROKES, s.round.penaltyStrokes)
+        assertEquals(0, HoleTracker.addPenaltyStrokes(HoleTracker.endRound(start()), 2).round.penaltyStrokes)
+    }
+
+    @Test
+    fun theScreenThatSavesTheHoleCanSetTheirTotal() {
+        val withOne = HoleTracker.addPenaltyStrokes(afterAShot(), 1)
+
+        val kept = HoleTracker.finishHole(HoleTracker.markOnGreen(withOne), putts = 2)
+        assertEquals(1, kept.completedHoles.single().penalties)
+
+        val changed = HoleTracker.finishHole(HoleTracker.markOnGreen(withOne), putts = 2, penalties = 3)
+        assertEquals(3, changed.completedHoles.single().penalties)
+
+        val none = HoleTracker.finishHole(HoleTracker.markOnGreen(withOne), putts = 2, penalties = 0)
+        assertEquals(0, none.completedHoles.single().penalties)
+    }
+
+    @Test
+    fun fixingAnEarlierHolesScoreKeepsItsPenaltiesUnlessTheyAreChanged() {
+        val played = HoleTracker.finishHole(HoleTracker.markOnGreen(HoleTracker.addPenaltyStrokes(afterAShot(), 2)), putts = 2)
+
+        val sameStrokes = HoleTracker.editHoleScore(played, 1, shotCount = 2, putts = 2)
+        assertEquals(2, sameStrokes.completedHoles.single { it.holeRef == 1 }.penalties)
+
+        val changed = HoleTracker.editHoleScore(played, 1, shotCount = 2, putts = 2, penalties = 1)
+        assertEquals(1, changed.completedHoles.single { it.holeRef == 1 }.penalties)
+        // Shots, putts and penalties: 2 + 2 + 1.
+        assertEquals(5, changed.completedHoles.single { it.holeRef == 1 }.strokes)
+    }
+
+    @Test
+    fun moveToALaterHoleDropsThePenaltiesOfTheOneLeft() {
+        val moved = HoleTracker.goToHole(HoleTracker.addPenaltyStrokes(start(), 2), 3)
+
+        assertEquals(0, moved.round.penaltyStrokes)
+    }
+
+    @Test
+    fun penaltyStrokesSurviveASnapshotAndMakeANewRevision() {
+        val before = start().round
+        val after = RoundEngine.addPenaltyStrokes(before, 2)
+
+        val restored = RoundEngine.restore(course, RoundEngine.snapshot(after))!!
+        assertEquals(2, restored.penaltyStrokes)
+        assertEquals(1L, com.justneel.golfrangefinder.shared.round.RoundMerge.revisedIfChanged(before, after, com.justneel.golfrangefinder.shared.round.Device.Watch, 5L).revisionInfo.revision)
+    }
+
+    @Test
     fun swingsOnTheGreenAreIgnored() {
         val onTheGreen = north(tee, 295.0)
         var s = HoleTracker.markOnGreen(HoleTracker.onPosition(start(), onTheGreen))

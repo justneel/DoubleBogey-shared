@@ -207,8 +207,8 @@ object HoleTracker {
     }
 
     /** Scores the hole with [putts] putts and moves on to the next one, with nothing tracked yet. */
-    fun finishHole(live: LiveRound, putts: Int, strokeAdjustment: Int = 0): LiveRound {
-        val round = RoundEngine.finishHole(measured(live).round, putts, strokeAdjustment)
+    fun finishHole(live: LiveRound, putts: Int, strokeAdjustment: Int = 0, penalties: Int? = null): LiveRound {
+        val round = RoundEngine.finishHole(measured(live).round, putts, strokeAdjustment, penalties)
         return LiveRound(round, live.tracking.forNextHole())
     }
 
@@ -219,13 +219,16 @@ object HoleTracker {
     }
 
     /** Sets the score of a hole. For the hole in play it saves the hole. See [RoundEngine.editHoleScore]. */
-    fun editHoleScore(live: LiveRound, holeRef: Int, shotCount: Int, putts: Int): LiveRound {
+    fun editHoleScore(live: LiveRound, holeRef: Int, shotCount: Int, putts: Int, penalties: Int? = null): LiveRound {
         val round = live.round
         if (holeRef == round.currentHole.ref && !round.complete) {
-            return finishHole(live, putts, strokeAdjustment = shotCount - round.shots.size)
+            return finishHole(live, putts, strokeAdjustment = shotCount - round.shots.size, penalties = penalties)
         }
-        return live.copy(round = RoundEngine.editHoleScore(round, holeRef, shotCount, putts))
+        return live.copy(round = RoundEngine.editHoleScore(round, holeRef, shotCount, putts, penalties))
     }
+
+    /** Adds penalty strokes to the hole being played. See [RoundEngine.addPenaltyStrokes]. */
+    fun addPenaltyStrokes(live: LiveRound, count: Int): LiveRound = live.copy(round = RoundEngine.addPenaltyStrokes(live.round, count))
 
     /** Ends the round. The swings waiting for a club are dropped. */
     fun endRound(live: LiveRound): LiveRound =
