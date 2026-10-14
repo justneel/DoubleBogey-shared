@@ -42,6 +42,16 @@ data class Course(
         if (teeId == null || card.tees.none { it.id == teeId }) return this
         return copy(holes = holes.map { hole -> card.par(teeId, hole.ref)?.let { hole.copy(par = it) } ?: hole })
     }
+
+    /**
+     * The yardage the scorecard prints for [holeRef] from the tee with [teeId]. A course whose card has a single tee
+     * needs no [teeId]. Null when there is no card, the tee isn't known, or the card doesn't list the hole.
+     */
+    fun cardYards(teeId: String?, holeRef: Int): Int? {
+        val card = scorecard ?: return null
+        val tee = teeId ?: card.tees.singleOrNull()?.id ?: return null
+        return card.yards(tee, holeRef)
+    }
 }
 
 /**

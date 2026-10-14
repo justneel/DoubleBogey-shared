@@ -41,6 +41,22 @@ class ScorecardTest {
     }
 
     @Test
+    fun aCourseGivesTheCardYardageFromTheChosenTee() {
+        val course = Course(1L, "Test", listOf(Hole(1, listOf(LatLng(0.0, 0.0), LatLng(0.001, 0.0))))).withScorecard(card)
+
+        assertEquals(290, course.cardYards("blue", 1))
+        assertEquals(200, course.cardYards("red", 1))
+        assertEquals(null, course.cardYards("green", 1))
+        assertEquals(null, course.cardYards("blue", 9))
+        // With two tees and none chosen there's no telling which yardage is meant.
+        assertEquals(null, course.cardYards(null, 1))
+        // With one tee, that's the one.
+        val oneTee = course.copy(scorecard = card.copy(tees = tees.take(1)))
+        assertEquals(290, oneTee.cardYards(null, 1))
+        assertEquals(null, Course(1L, "No card", course.holes).cardYards("blue", 1))
+    }
+
+    @Test
     fun parCanDifferByTee() {
         val withShortcut = card.copy(
             tees = tees.map { if (it.id == "red") it.copy(gender = "w", par = 6) else it.copy(par = 7) },
