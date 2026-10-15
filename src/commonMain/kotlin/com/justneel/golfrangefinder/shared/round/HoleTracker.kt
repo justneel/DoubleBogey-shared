@@ -4,12 +4,14 @@ import com.justneel.golfrangefinder.shared.geo.Geo
 import com.justneel.golfrangefinder.shared.geo.LatLng
 import com.justneel.golfrangefinder.shared.scene.WalkLayout
 import com.justneel.golfrangefinder.shared.settings.TrackingTuning
+import kotlinx.serialization.Serializable
 
 /**
  * What one device knows about the player on the hole being played, apart from the round itself: where they are, the
  * swings the watch detected that nobody has confirmed, where they first stood on the green, and where they said the
  * last shot ended. Each device tracks its own, and it isn't saved with the round or sent to the other device.
  */
+@Serializable
 data class HoleTracking(
     val position: LatLng? = null,
     /** Detected swings waiting for the player to confirm, oldest first. */

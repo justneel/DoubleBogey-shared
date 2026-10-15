@@ -69,6 +69,27 @@ object SyncPaths {
     }
 
     /**
+     * Debug builds only: **Screenshot the watch** on the phone. The phone sends [DEBUG_REPORT_REQUEST] with a report ID, and the
+     * watch answers with a zip (the screenshot and everything it knows, see `WatchReport`) over a Data Layer channel at
+     * [reportChannel]. Release builds neither send nor read them.
+     */
+    const val DEBUG_REPORT_REQUEST = "/debug/report-request"
+    const val DEBUG_REPORT_PREFIX = "/debug/report/"
+
+    /** The channel path for the zip of report [id] that is [bytes] long. The phone checks the length, so a cut-off transfer isn't kept. */
+    fun reportChannel(id: String, bytes: Long) = "$DEBUG_REPORT_PREFIX$id/$bytes"
+
+    /** The report ID and length in a [reportChannel] path, or null if it isn't one. */
+    fun decodeReportChannel(path: String): Pair<String, Long>? {
+        if (!path.startsWith(DEBUG_REPORT_PREFIX)) return null
+        val rest = path.removePrefix(DEBUG_REPORT_PREFIX)
+        val slash = rest.lastIndexOf('/')
+        if (slash <= 0) return null
+        val bytes = rest.substring(slash + 1).toLongOrNull() ?: return null
+        return rest.substring(0, slash) to bytes
+    }
+
+    /**
      * The capability the watch app declares in `wear/src/main/res/values/wear.xml`. A phone that finds a reachable node
      * with it knows the watch is connected and has the app, which a paired watch alone doesn't say.
      */

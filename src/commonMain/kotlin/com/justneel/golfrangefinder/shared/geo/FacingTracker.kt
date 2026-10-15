@@ -7,8 +7,11 @@ package com.justneel.golfrangefinder.shared.geo
  * change in the compass is used, not its reading. Before the player has walked, it's the compass's own reading.
  */
 class FacingTracker {
-    private var walkedCourse: Double? = null
-    private var compassWhileWalking: Double? = null
+    /** The way the player last walked, and the compass reading at the time. Public so a debug report can show what the map is turning by. */
+    var walkedCourse: Double? = null
+        private set
+    var compassWhileWalking: Double? = null
+        private set
 
     /**
      * The direction the player faces, in degrees clockwise from true north, or null when nothing says. [course] is the way they
