@@ -7,6 +7,7 @@ import com.justneel.golfrangefinder.shared.round.HoleTracker
 import com.justneel.golfrangefinder.shared.round.LiveRound
 import com.justneel.golfrangefinder.shared.round.RoundEngine
 import com.justneel.golfrangefinder.shared.round.ShotRating
+import com.justneel.golfrangefinder.shared.settings.TrackingTuning
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -196,6 +197,43 @@ class RoundEngineTest {
         assertEquals(0, HoleTracker.onSwingDetected(walking, north(course.holes[1].tee, 100.0), 90_000L).pendingSwings.size)
         val atTheTee = HoleTracker.onPosition(walking, course.holes[1].tee)
         assertEquals(1, HoleTracker.onSwingDetected(atTheTee, course.holes[1].tee, 90_000L).pendingSwings.size)
+    }
+
+    @Test
+    fun theTuningChangesHowFarTheyMoveAfterTurningASwingDown() {
+        var s = HoleTracker.onPosition(start().copy(tuning = TrackingTuning(rejectMoveMeters = 15.0)), tee)
+        s = HoleTracker.discardPending(HoleTracker.onSwingDetected(s, tee, 1_000L))
+
+        assertEquals(0, HoleTracker.onSwingDetected(s, north(tee, 10.0), 40_000L).tracking.pendingSwings.size)
+        assertEquals(1, HoleTracker.onSwingDetected(s, north(tee, 16.0), 40_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun theTuningChangesHowCloseToTheTeeAPlayerHasToBeToSwing() {
+        val atFifteenMeters = north(tee, 15.0)
+        val strict = HoleTracker.onPosition(start().copy(tuning = TrackingTuning(arriveAtTeeMeters = 10.0)), atFifteenMeters)
+        val loose = HoleTracker.onPosition(start().copy(tuning = TrackingTuning(arriveAtTeeMeters = 30.0)), atFifteenMeters)
+
+        assertEquals(0, HoleTracker.onSwingDetected(strict, atFifteenMeters, 1_000L).tracking.pendingSwings.size)
+        assertEquals(1, HoleTracker.onSwingDetected(loose, atFifteenMeters, 1_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun theTuningChangesHowFarAWaitingSwingCanBeWalkedAwayFrom() {
+        val waiting = HoleTracker.onSwingDetected(HoleTracker.onPosition(start().copy(tuning = TrackingTuning(abandonMoveMeters = 30.0)), tee), tee, 1_000L)
+
+        assertEquals(1, HoleTracker.onPosition(waiting, north(tee, 20.0)).tracking.pendingSwings.size)
+        assertEquals(0, HoleTracker.onPosition(waiting, north(tee, 35.0)).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun steppingATuningKnobStaysInItsRange() {
+        val tuning = TrackingTuning()
+
+        assertEquals(35.0, tuning.stepped(TrackingTuning.Knob.ConfirmSeconds, 1).confirmSeconds)
+        assertEquals(TrackingTuning.Knob.ConfirmSeconds.min, tuning.stepped(TrackingTuning.Knob.ConfirmSeconds, -100).confirmSeconds)
+        assertEquals(TrackingTuning.Knob.SwingCooldown.max, tuning.stepped(TrackingTuning.Knob.SwingCooldown, 100).swingCooldownSeconds)
+        assertEquals(30_000L, tuning.confirmTimeoutMs)
     }
 
     @Test

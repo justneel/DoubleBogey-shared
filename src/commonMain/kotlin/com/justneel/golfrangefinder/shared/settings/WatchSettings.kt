@@ -28,6 +28,8 @@ data class WatchSettings(
     val aerialImagery: Boolean = true,
     /** Record the round as a golf exercise on the watch (heart rate, calories, steps), and write it to Health Connect on the phone. */
     val recordExercise: Boolean = false,
+    /** Debug builds only: the limits that decide when a detected swing counts or is dropped. */
+    val tuning: TrackingTuning = TrackingTuning(),
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
