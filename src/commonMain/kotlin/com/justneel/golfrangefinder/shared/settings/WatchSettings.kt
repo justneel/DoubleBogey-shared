@@ -26,6 +26,22 @@ data class WatchSettings(
     val playsLike: Boolean = true,
     /** Draw the aerial images the phone sent. When off, the watch draws every map from the hole's shapes, and keeps the images it has until the round ends. */
     val aerialImagery: Boolean = true,
+    /** Pinch the watch's hole map to zoom. When off, a pinch does nothing. */
+    val pinchZoom: Boolean = true,
+    /** Press and hold the watch's hole map, then drag, to move it (and drag it once zoomed in). When off, the map stays centered. */
+    val panMap: Boolean = true,
+    /** Tap the watch's hole map to see how far a spot is, and how far it is from there to the green. */
+    val tapToMeasure: Boolean = false,
+    /** Keep the watch screen on for the whole round. Uses more battery. */
+    val keepScreenOn: Boolean = false,
+    /** Show distances in meters instead of yards. */
+    val useMeters: Boolean = false,
+    /** Mark the shots already taken on the hole map, with the club and a faint trail. */
+    val showShotMarkers: Boolean = true,
+    /** The hole map goes back to its usual view after 10 seconds without a touch. When off, it stays where the player left it. */
+    val mapAutoReturn: Boolean = true,
+    /** Show the map that leads to the next tee after a hole. When off, the hole map shows at once. */
+    val showWalkToTee: Boolean = true,
     /** Record the round as a golf exercise on the watch (heart rate, calories, steps), and write it to Health Connect on the phone. */
     val recordExercise: Boolean = false,
     /** Debug builds only: the limits that decide when a detected swing counts or is dropped. */
