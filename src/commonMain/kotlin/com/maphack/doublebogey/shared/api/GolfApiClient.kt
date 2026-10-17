@@ -17,6 +17,9 @@ import kotlinx.serialization.json.Json
 /** The server answered with an error, or couldn't be understood. */
 class ApiException(val status: Int, message: String, val code: String? = null) : Exception(message) {
     val isCourseNotMapped: Boolean get() = code == ERROR_COURSE_NOT_MAPPED
+
+    /** This version of the app is older than the server accepts. */
+    val isUpdateRequired: Boolean get() = code == ERROR_UPDATE_REQUIRED
 }
 
 /**
@@ -24,11 +27,13 @@ class ApiException(val status: Int, message: String, val code: String? = null) :
  *
  * @param baseUrl The server's address, such as `https://golf.example.com`.
  * @param token The API token, sent as a bearer token. Null or empty sends none.
+ * @param appVersion The app's version code, sent as `X-App-Version` so the server can turn away old builds. Null sends none.
  */
 class GolfApiClient(
     private val http: HttpClient,
     baseUrl: String,
     private val token: String? = null,
+    private val appVersion: Int? = null,
 ) {
     private val root = baseUrl.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
@@ -62,6 +67,7 @@ class GolfApiClient(
     private suspend fun get(path: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         val response = http.get("$root$path") {
             token?.takeIf { it.isNotEmpty() }?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+            appVersion?.let { header("X-App-Version", it) }
             configure()
         }
         if (!response.status.isSuccess()) {

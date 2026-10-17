@@ -34,3 +34,6 @@ data class ErrorDto(val error: String, val code: String? = null)
 
 /** [ErrorDto.code] for a course that's listed but has no map data yet. */
 const val ERROR_COURSE_NOT_MAPPED = "course-not-mapped"
+
+/** [ErrorDto.code] for an app older than the server's minimum version. */
+const val ERROR_UPDATE_REQUIRED = "update-required"
