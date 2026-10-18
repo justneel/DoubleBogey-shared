@@ -1,9 +1,9 @@
 package com.maphack.doublebogey.shared.debug
 
 import com.maphack.doublebogey.shared.club.ClubBag
+import com.maphack.doublebogey.shared.round.ClubDistances
 import com.maphack.doublebogey.shared.round.HoleTracking
 import com.maphack.doublebogey.shared.round.RoundSnapshot
-import com.maphack.doublebogey.shared.round.Shot
 import com.maphack.doublebogey.shared.settings.WatchSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -27,8 +27,8 @@ data class WatchReport(
     val settings: WatchSettings,
     val session: ReportSession,
     val bag: ClubBag,
-    /** Every shot in the watch's round history. Club stats, and so the club suggestions, come from them. */
-    val pastShots: List<Shot> = emptyList(),
+    /** How far each club goes, as the phone last sent it. The club suggestions come from it. */
+    val clubDistances: ClubDistances = ClubDistances(),
     /** The aerial images the watch held for the course in play. Missing from the zip means the watch didn't have them. */
     val images: List<ReportImage> = emptyList(),
     /**

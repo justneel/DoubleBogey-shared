@@ -14,6 +14,12 @@ object SyncPaths {
     const val COURSES_PREFIX = "/courses"
     const val BAG = "/bag"
 
+    /**
+     * How far each club goes, worked out on the phone from every round in its history (`ClubDistances`). The watch keeps no round history,
+     * so this is what it recommends a club from.
+     */
+    const val CLUB_STATS = "/club-stats"
+
     /** The phone settings the watch follows, as `WatchSettings` JSON. */
     const val SETTINGS = "/settings"
     const val IMAGERY_PREFIX = "/imagery"
@@ -132,6 +138,7 @@ object SyncPaths {
         return courseId to holeRef
     }
     fun isBag(path: String) = path == BAG
+    fun isClubStats(path: String) = path == CLUB_STATS
     fun isSettings(path: String) = path == SETTINGS
     fun isRoundCopy(path: String) = roundCopyId(path) != null && roundCopyDevice(path) != null
 

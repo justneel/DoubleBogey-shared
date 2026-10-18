@@ -1,12 +1,14 @@
 package com.maphack.doublebogey.shared.round
 
 import com.maphack.doublebogey.shared.club.ClubBag
+import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
 /**
  * Distances for one club, kept separate for good and bad hits. For a club with swings, each swing has stats of its own, and the
  * club's own are for its full swings only, so a half swing doesn't pull down what a full swing goes.
  */
+@Serializable
 data class ClubStats(
     val clubId: String,
     /** The swing these are for, or null for the club's full swing, which is every shot of a club with no swings. */

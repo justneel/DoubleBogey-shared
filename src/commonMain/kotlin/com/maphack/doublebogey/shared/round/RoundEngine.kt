@@ -38,6 +38,9 @@ data class RoundState(
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
 
+    /** Every confirmed shot of the round so far, on the holes saved and on the one in play. */
+    val allShots: List<Shot> get() = completedHoles.flatMap { it.shots } + shots
+
     /** The stroke number the next confirmed shot will get. */
     val nextStrokeNumber: Int get() = shots.size + 1
     val puttSuggestion: Int get() = PuttSuggester.suggest(completedHoles)
