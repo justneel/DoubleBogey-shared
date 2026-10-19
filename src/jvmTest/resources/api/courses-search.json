@@ -9,6 +9,8 @@
   "holeCount": 9,
   "hasScorecard": true,
   "mapped": true,
+  "scorecardHoles": 9,
+  "closed": false,
   "distanceMeters": null
  }
 ]

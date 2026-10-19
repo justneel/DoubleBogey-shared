@@ -17,6 +17,10 @@ data class CourseSummaryDto(
      * listed so it can be found, but it can't be played yet.
      */
     val mapped: Boolean = true,
+    /** How many holes the scorecard has. More than [holeCount] when OpenStreetMap maps only some of the course. */
+    val scorecardHoles: Int = 0,
+    /** True for a course that is known to be closed. */
+    val closed: Boolean = false,
     /** Distance from the search point, when the search was by location. */
     val distanceMeters: Double? = null,
 )
