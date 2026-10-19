@@ -233,6 +233,7 @@ class RoundEngineTest {
         assertEquals(35.0, tuning.stepped(TrackingTuning.Knob.ConfirmSeconds, 1).confirmSeconds)
         assertEquals(TrackingTuning.Knob.ConfirmSeconds.min, tuning.stepped(TrackingTuning.Knob.ConfirmSeconds, -100).confirmSeconds)
         assertEquals(TrackingTuning.Knob.SwingCooldown.max, tuning.stepped(TrackingTuning.Knob.SwingCooldown, 100).swingCooldownSeconds)
+        assertEquals(TrackingTuning.Knob.SwingMax.max, tuning.stepped(TrackingTuning.Knob.SwingMax, 1000).swingMaxMs)
         assertEquals(30_000L, tuning.confirmTimeoutMs)
     }
 

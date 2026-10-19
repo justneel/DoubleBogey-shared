@@ -54,7 +54,7 @@ object HoleTracker {
         val waiting = tracking.pendingSwings.firstOrNull()
         val abandoned = waiting != null && Geo.distanceMeters(waiting.position, position) > live.tuning.abandonMoveMeters
         val moved = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
-        val reachedGreen = !round.complete && tracking.greenEntry == null && round.currentHole.distanceToGreenMeters(position) <= live.tuning.greenReachMeters
+        val reachedGreen = !round.complete && live.tuning.greenFromGps && tracking.greenEntry == null && round.currentHole.distanceToGreenMeters(position) <= live.tuning.greenReachMeters
         val next = if (reachedGreen) live.copy(tracking = moved.copy(greenEntry = position)) else live.copy(tracking = moved)
         return if (reachedGreen || abandoned) measured(next) else next
     }
@@ -94,6 +94,7 @@ object HoleTracker {
      */
     private fun atTheNextTee(live: LiveRound, position: LatLng): LiveRound {
         val (round, tracking) = live
+        if (!live.tuning.saveAtNextTee) return live
         val next = round.nextHole ?: return live
         if (round.complete || (tracking.ballAt == null && !tracking.onGreen)) return live
         if (Geo.distanceMeters(position, WalkLayout.teePoint(next, position)) > live.tuning.arriveAtTeeMeters) return live
