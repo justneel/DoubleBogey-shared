@@ -42,6 +42,8 @@ data class WatchSettings(
     val mapAutoReturn: Boolean = true,
     /** Show the map that leads to the next tee after a hole. When off, the hole map shows at once. */
     val showWalkToTee: Boolean = true,
+    /** Lead the walk to the next tee along the course's cart paths and walking paths, when the course maps them. When off, or with no path to follow, the walk is a straight line. */
+    val walkOnPaths: Boolean = true,
     /** Record the round as a golf exercise on the watch (heart rate, calories, steps), and write it to Health Connect on the phone. */
     val recordExercise: Boolean = false,
     /** Debug builds only: the limits that decide when a detected swing counts or is dropped. */

@@ -46,19 +46,27 @@ data class MapView(val zoom: Double = 1.0, val panX: Double = 0.0, val panY: Dou
          * around them. The scene is drawn with the player as the anchor, so the player's spot only moves by the pan.
          * [pixelsPerUnit] turns scene units into the pixels the pan is in.
          */
-        fun fitting(player: ScreenPoint, target: ScreenPoint, frame: SceneFrame, pixelsPerUnit: Double): MapView {
+        fun fitting(player: ScreenPoint, target: ScreenPoint, frame: SceneFrame, pixelsPerUnit: Double): MapView =
+            fitting(player, listOf(target), frame, pixelsPerUnit)
+
+        /** The same for a walk that bends: [player] and every one of [points], such as the points of a route along paths, fill the map area. */
+        fun fitting(player: ScreenPoint, points: List<ScreenPoint>, frame: SceneFrame, pixelsPerUnit: Double): MapView {
             val width = frame.mapRight - frame.mapLeft
             val height = frame.mapBottom - frame.mapTop
-            val dx = target.x - player.x
-            val dy = target.y - player.y
-            val zoom = minOf(width / maxOf(kotlin.math.abs(dx), 1.0), height / maxOf(kotlin.math.abs(dy), 1.0))
+            val all = points + player
+            val minX = all.minOf { it.x }
+            val maxX = all.maxOf { it.x }
+            val minY = all.minOf { it.y }
+            val maxY = all.maxOf { it.y }
+            val zoom = minOf(width / maxOf(maxX - minX, 1.0), height / maxOf(maxY - minY, 1.0))
                 .times(FIT_ROOM).coerceIn(1.0, MAX_ZOOM)
             val centerX = (frame.mapLeft + frame.mapRight) / 2
             val centerY = (frame.mapTop + frame.mapBottom) / 2
+            // The middle of the box the points fill goes to the middle of the map area, and the scene zooms around the player.
             return MapView(
                 zoom = zoom,
-                panX = (centerX - player.x - dx * zoom / 2) * pixelsPerUnit,
-                panY = (centerY - player.y - dy * zoom / 2) * pixelsPerUnit,
+                panX = (centerX - player.x - ((minX + maxX) / 2 - player.x) * zoom) * pixelsPerUnit,
+                panY = (centerY - player.y - ((minY + maxY) / 2 - player.y) * zoom) * pixelsPerUnit,
             )
         }
 

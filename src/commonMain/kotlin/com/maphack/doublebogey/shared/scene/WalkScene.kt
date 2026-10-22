@@ -4,6 +4,7 @@ import com.maphack.doublebogey.shared.geo.Geo
 import com.maphack.doublebogey.shared.geo.LatLng
 import com.maphack.doublebogey.shared.geo.LocalPoint
 import com.maphack.doublebogey.shared.model.Hole
+import com.maphack.doublebogey.shared.route.PathRoute
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -20,7 +21,15 @@ data class WalkScene(
     val teeBoxes: List<List<ScreenPoint>>,
     /** The first stretch of the next hole, from the tee, so the player can see which way it plays. */
     val holeStart: List<ScreenPoint>,
+    /**
+     * How far the walk is, in yards: along [route] when it follows paths, otherwise straight to the tee.
+     */
     val yardsToTee: Int,
+    /**
+     * The way to walk when it follows the course's paths: points from the player to the tee, joined by straight lines. Empty when
+     * the walk is a straight line from the player to the tee.
+     */
+    val route: List<ScreenPoint> = emptyList(),
     /**
      * The way the player faces, as an angle from the top of the map (where the tee is): 0 is toward the tee, positive is
      * clockwise, from -180 to 180. Null when the direction isn't known.
@@ -51,7 +60,8 @@ object WalkLayout {
      *
      * The map is always rotated so the tee is straight up. The way the player faces, [headingDegrees] (clockwise from true
      * north), doesn't turn the map: it only sets [WalkScene.facingDegrees], which the map shows as a cone around the player.
-     * The map fits inside [frame].
+     * The map fits inside [frame]. With a [path] (from [com.maphack.doublebogey.shared.route.PathNetwork.route], from the player to
+     * the tee), the map fits the whole route and [WalkScene.route] holds it.
      */
     fun build(
         next: Hole,
@@ -59,6 +69,7 @@ object WalkLayout {
         accuracyMeters: Double? = null,
         headingDegrees: Double? = null,
         frame: SceneFrame = SceneFrame.WatchWalk,
+        path: PathRoute? = null,
     ): WalkScene {
         val teePoint = teePoint(next, player)
         val preview = holePreview(next)
@@ -77,11 +88,13 @@ object WalkLayout {
         // biggest one that still keeps the tee on the map, so the walk fills the screen without leaving it.
         val anchorX = (frame.mapLeft + frame.mapRight) / 2
         val anchorY = frame.mapTop + (frame.mapBottom - frame.mapTop) * PLAYER_HEIGHT_FRACTION
-        val tee = rotate(teePoint)
-        val limits = listOf(
-            if (tee.y > 0.0) (anchorY - frame.mapTop) / tee.y else (frame.mapBottom - anchorY) / -tee.y,
-            if (tee.x != 0.0) (frame.mapRight - frame.mapLeft) / 2 / abs(tee.x) else Double.MAX_VALUE,
-        ).map { if (it.isNaN() || it < 0.0) Double.MAX_VALUE else it }
+        // The scale is the biggest that keeps the tee, and the whole route when there is one, on the map.
+        val limits = (listOf(teePoint) + path?.points.orEmpty()).map(::rotate).flatMap { p ->
+            listOf(
+                if (p.y > 0.0) (anchorY - frame.mapTop) / p.y else (frame.mapBottom - anchorY) / -p.y,
+                if (p.x != 0.0) (frame.mapRight - frame.mapLeft) / 2 / abs(p.x) else Double.MAX_VALUE,
+            ).map { if (it.isNaN() || it < 0.0) Double.MAX_VALUE else it }
+        }
         val scale = (limits.min() * TEE_ROOM).coerceIn(MIN_SCALE, MAX_SCALE)
         // The player is the origin of the rotated frame, so the placement puts that origin at the anchor.
         val placement = ScenePlacement(
@@ -102,7 +115,8 @@ object WalkLayout {
             tee = placement.toScreen(teePoint),
             teeBoxes = next.tees.map { ring -> ring.map(placement::toScreen) },
             holeStart = preview.map(placement::toScreen),
-            yardsToTee = Geo.distanceYards(player, teePoint).roundToInt(),
+            yardsToTee = (path?.let { Geo.metersToYards(it.meters) } ?: Geo.distanceYards(player, teePoint)).roundToInt(),
+            route = path?.points.orEmpty().map(placement::toScreen),
             facingDegrees = headingDegrees?.let { Geo.angleDeltaDegrees(Geo.bearingDegrees(player, teePoint), it) },
             accuracyRadius = ((accuracyMeters ?: DEFAULT_ACCURACY_M) * scale).coerceIn(MIN_ACCURACY_RADIUS, MAX_ACCURACY_RADIUS),
             placement = placement,
