@@ -256,18 +256,25 @@ class WalkLayoutTest {
     }
 
     @Test
-    fun withACompassTheMapPointsTheWayThePlayerFaces() {
-        // The tee is north of the player. Facing east, it's off to the left.
+    fun theTeeStaysUpAndTheCompassOnlyTurnsTheCone() {
+        // The tee is north of the player. Facing east, the map doesn't turn: the tee is still straight up, and the cone points right.
         val scene = com.maphack.doublebogey.shared.scene.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 90.0)
-        assertTrue(scene.tee.x < scene.player.x)
-        assertEquals(-90.0, scene.turnDegrees!!, 1.0)
+        assertEquals(scene.player.x, scene.tee.x, 1.0)
+        assertTrue(scene.tee.y < scene.player.y)
+        assertEquals(90.0, scene.facingDegrees!!, 1.0)
     }
 
     @Test
-    fun facingTheTeeMeansNoTurn() {
-        val scene = com.maphack.doublebogey.shared.scene.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 0.0)
-        assertEquals(0.0, scene.turnDegrees!!, 1.0)
-        assertEquals(scene.player.x, scene.tee.x, 1.0)
+    fun theConeIsRelativeToTheWayToTheTee() {
+        // The tee is north-east of the player. Facing north, the cone is 40-odd degrees left of up. Facing the tee, it points up.
+        val toTee = com.maphack.doublebogey.shared.geo.Geo.bearingDegrees(player, teeSpot)
+        val facingNorth = com.maphack.doublebogey.shared.scene.WalkLayout.build(next, player, headingDegrees = 0.0)
+        assertEquals(-toTee, facingNorth.facingDegrees!!, 0.5)
+        val facingTee = com.maphack.doublebogey.shared.scene.WalkLayout.build(next, player, headingDegrees = toTee)
+        assertEquals(0.0, facingTee.facingDegrees!!, 0.5)
+        // Facing away from the tee is half a turn, whichever way it is measured.
+        val away = com.maphack.doublebogey.shared.scene.WalkLayout.build(next, player, headingDegrees = (toTee + 180.0) % 360.0)
+        assertEquals(180.0, kotlin.math.abs(away.facingDegrees!!), 0.5)
     }
 
     @Test
@@ -287,7 +294,7 @@ class WalkLayoutTest {
     }
 
     @Test
-    fun theTeeStaysOnTheMapWhateverWayThePlayerFaces() {
+    fun theMapIsTheSameWhateverWayThePlayerFaces() {
         val frame = com.maphack.doublebogey.shared.scene.SceneFrame.WatchWalk
         val hole = next.copy(line = listOf(north(player, 80.0), north(player, 200.0)))
 
@@ -295,12 +302,15 @@ class WalkLayoutTest {
             val scene = com.maphack.doublebogey.shared.scene.WalkLayout.build(hole, player, headingDegrees = heading)
             assertTrue(scene.tee.x in frame.mapLeft..frame.mapRight, "x at $heading")
             assertTrue(scene.tee.y in frame.mapTop..frame.mapBottom, "y at $heading")
+            val facingNorth = com.maphack.doublebogey.shared.scene.WalkLayout.build(hole, player, headingDegrees = 0.0)
+            assertEquals(facingNorth.tee, scene.tee)
+            assertEquals(facingNorth.player, scene.player)
         }
     }
 
     @Test
-    fun withoutACompassThereIsNoTurnAdvice() {
-        assertEquals(null, com.maphack.doublebogey.shared.scene.WalkLayout.build(next, player).turnDegrees)
+    fun withoutACompassThereIsNoCone() {
+        assertEquals(null, com.maphack.doublebogey.shared.scene.WalkLayout.build(next, player).facingDegrees)
     }
 }
 

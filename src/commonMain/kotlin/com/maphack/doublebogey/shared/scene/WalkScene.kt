@@ -22,10 +22,10 @@ data class WalkScene(
     val holeStart: List<ScreenPoint>,
     val yardsToTee: Int,
     /**
-     * How far to turn from the way the player faces to point at the tee: negative is left, positive is right,
-     * from -180 to 180. Null when the compass heading isn't known.
+     * The way the player faces, as an angle from the top of the map (where the tee is): 0 is toward the tee, positive is
+     * clockwise, from -180 to 180. Null when the direction isn't known.
      */
-    val turnDegrees: Double?,
+    val facingDegrees: Double?,
     val accuracyRadius: Double,
     val placement: ScenePlacement,
 )
@@ -49,8 +49,8 @@ object WalkLayout {
     /**
      * Lays out the walk from [player] to the tee of [next].
      *
-     * With a compass [headingDegrees] (clockwise from true north), the map is rotated so the direction the
-     * player faces points up, like a navigation app. Without one, it's rotated so the tee is straight ahead.
+     * The map is always rotated so the tee is straight up. The way the player faces, [headingDegrees] (clockwise from true
+     * north), doesn't turn the map: it only sets [WalkScene.facingDegrees], which the map shows as a cone around the player.
      * The map fits inside [frame].
      */
     fun build(
@@ -65,13 +65,9 @@ object WalkLayout {
 
         val toTee = Geo.toLocal(player, teePoint)
         val distance = hypot(toTee.x, toTee.y).takeIf { it > 0.0 } ?: 1.0
-        // The direction that points up on the screen, as east and north components.
-        val (ux, uy) = if (headingDegrees != null) {
-            val radians = headingDegrees * kotlin.math.PI / 180.0
-            kotlin.math.sin(radians) to kotlin.math.cos(radians)
-        } else {
-            toTee.x / distance to toTee.y / distance
-        }
+        // The direction that points up on the screen, as east and north components: toward the tee.
+        val ux = toTee.x / distance
+        val uy = toTee.y / distance
         fun rotate(p: LatLng): LocalPoint {
             val l = Geo.toLocal(player, p)
             return LocalPoint(x = l.x * uy - l.y * ux, y = l.x * ux + l.y * uy)
@@ -107,7 +103,7 @@ object WalkLayout {
             teeBoxes = next.tees.map { ring -> ring.map(placement::toScreen) },
             holeStart = preview.map(placement::toScreen),
             yardsToTee = Geo.distanceYards(player, teePoint).roundToInt(),
-            turnDegrees = headingDegrees?.let { Geo.angleDeltaDegrees(it, Geo.bearingDegrees(player, teePoint)) },
+            facingDegrees = headingDegrees?.let { Geo.angleDeltaDegrees(Geo.bearingDegrees(player, teePoint), it) },
             accuracyRadius = ((accuracyMeters ?: DEFAULT_ACCURACY_M) * scale).coerceIn(MIN_ACCURACY_RADIUS, MAX_ACCURACY_RADIUS),
             placement = placement,
         )

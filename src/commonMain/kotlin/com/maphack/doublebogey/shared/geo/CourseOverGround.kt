@@ -7,10 +7,10 @@ package com.maphack.doublebogey.shared.geo
  */
 object CourseOverGround {
     /** The player has to have gone at least this far, in meters, in the window for the track to say anything. GPS wanders by a few meters. */
-    const val MIN_TRAVEL_METERS = 8.0
+    const val MIN_TRAVEL_METERS = 6.0
 
     /** How far back the fixes that make the track reach. */
-    const val WINDOW_MS = 15_000L
+    const val WINDOW_MS = 10_000L
 
     /** A recent fix. */
     data class Fix(val position: LatLng, val timestampMs: Long)
