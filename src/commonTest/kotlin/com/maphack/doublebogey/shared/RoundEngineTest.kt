@@ -164,25 +164,13 @@ class RoundEngineTest {
     }
 
     @Test
-    fun aSwingWaitingForAClubIsDroppedWhenThePlayerMovesMoreThanTenMeters() {
-        var s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
-
-        s = HoleTracker.onPosition(s, north(tee, 9.0))
-        assertEquals(1, s.pendingSwings.size)
-        s = HoleTracker.onPosition(s, north(tee, 11.0))
-
-        assertTrue(s.pendingSwings.isEmpty())
-        assertTrue(s.shots.isEmpty())
-    }
-
-    @Test
-    fun theShotIsPlacedWherethePlayerStandsWhenTheyChooseTheClub() {
+    fun theShotIsPlacedWhereTheSwingWasDetectedNotWhereThePlayerStandsWhenTheyChooseTheClub() {
         var s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
         s = HoleTracker.onPosition(s, north(tee, 4.0))
 
         s = HoleTracker.confirmShot(s, "driver", ShotRating.Good)
 
-        assertEquals(north(tee, 4.0), s.shots.single().from)
+        assertEquals(tee, s.shots.single().from)
         assertEquals(1_000L, s.shots.single().timestampMs)
     }
 
@@ -219,11 +207,30 @@ class RoundEngineTest {
     }
 
     @Test
-    fun theTuningChangesHowFarAWaitingSwingCanBeWalkedAwayFrom() {
-        val waiting = HoleTracker.onSwingDetected(HoleTracker.onPosition(start().copy(tuning = TrackingTuning(abandonMoveMeters = 30.0)), tee), tee, 1_000L)
+    fun aWaitingSwingStaysHoweverFarThePlayerWalks() {
+        val waiting = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1_000L)
 
-        assertEquals(1, HoleTracker.onPosition(waiting, north(tee, 20.0)).tracking.pendingSwings.size)
-        assertEquals(0, HoleTracker.onPosition(waiting, north(tee, 35.0)).tracking.pendingSwings.size)
+        val farAway = HoleTracker.onPosition(waiting, north(tee, 120.0))
+
+        assertEquals(1, farAway.tracking.pendingSwings.size)
+        // The shot still goes where the swing was.
+        assertEquals(tee, HoleTracker.confirmShot(farAway, "driver", ShotRating.Good).shots.single().from)
+    }
+
+    @Test
+    fun onlyTheLastOfSeveralSwingsIsRecorded() {
+        var s = HoleTracker.onPosition(start(), tee)
+        s = HoleTracker.onSwingDetected(s, tee, 1_000L)
+        s = HoleTracker.onSwingDetected(s, north(tee, 1.0), 6_000L)
+        s = HoleTracker.onSwingDetected(s, north(tee, 2.0), 12_000L)
+        assertEquals(listOf(12_000L), s.tracking.pendingSwings.map { it.timestampMs })
+
+        val confirmed = HoleTracker.confirmShot(s, "driver", ShotRating.Good)
+
+        assertEquals(1, confirmed.shots.size)
+        assertEquals(12_000L, confirmed.shots.single().timestampMs)
+        assertEquals(north(tee, 2.0), confirmed.shots.single().from)
+        assertTrue(confirmed.tracking.pendingSwings.isEmpty())
     }
 
     @Test
@@ -308,6 +315,19 @@ class RoundEngineTest {
 
         assertTrue(s.tracking.atTee)
         assertTrue(listening(s))
+    }
+
+    @Test
+    fun aSwingFromTheTeeStillCountsThereAfterThePlayerWalksOffBeforePickingAClub() {
+        val swung = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), north(tee, 2.0), 1_000L)
+        // The player walks 8 m off the tee (under the walk-away limit) before they pick a club.
+        val walkedOff = HoleTracker.onPosition(swung, north(tee, 8.0))
+        assertEquals(1, walkedOff.tracking.pendingSwings.size)
+
+        val confirmed = HoleTracker.confirmShot(walkedOff, "driver", ShotRating.Good)
+
+        assertEquals(north(tee, 2.0), confirmed.round.shots.single().from)
+        assertEquals(1_000L, confirmed.round.shots.single().timestampMs)
     }
 
     @Test

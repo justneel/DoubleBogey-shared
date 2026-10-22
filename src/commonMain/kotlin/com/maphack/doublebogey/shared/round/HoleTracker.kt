@@ -52,19 +52,18 @@ object HoleTracker {
     /**
      * Records the player's position. Marks the player as on the green when they reach it, within [TrackingTuning.greenReachMeters] of it,
      * whether or not any shot was recorded, since the watch can miss swings.
-     * A swing waiting for a club is dropped as not a shot once the player is more than [TrackingTuning.abandonMoveMeters] from where it was detected.
+     * A swing waiting for a club stays however far the player walks: the shot is placed where the swing was detected, so only
+     * [TrackingTuning.confirmSeconds] drops it.
      */
     fun onPosition(live: LiveRound, position: LatLng): LiveRound {
         val (round, tracking) = live
-        val waiting = tracking.pendingSwings.firstOrNull()
-        val abandoned = waiting != null && Geo.distanceMeters(waiting.position, position) > live.tuning.abandonMoveMeters
-        val movedWithoutArrival = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
+        val movedWithoutArrival = tracking.copy(position = position)
         val arrivedAtTee = !round.complete && !tracking.atTee && !tracking.onGreen &&
             WalkLayout.distanceToTeeMeters(round.currentHole, position) <= live.tuning.arriveAtTeeMeters
         val moved = if (arrivedAtTee) movedWithoutArrival.copy(atTee = true) else movedWithoutArrival
         val reachedGreen = !round.complete && live.tuning.greenFromGps && tracking.greenEntry == null && round.currentHole.distanceToGreenMeters(position) <= live.tuning.greenReachMeters
         val next = if (reachedGreen) live.copy(tracking = moved.copy(greenEntry = position)) else live.copy(tracking = moved)
-        return if (reachedGreen || abandoned) measured(next) else next
+        return if (reachedGreen) measured(next) else next
     }
 
     /**
@@ -160,13 +159,12 @@ object HoleTracker {
     }
 
     /**
-     * Confirms the swing waiting as a shot. The shot is placed where the player stands now, when they chose the club,
-     * not where the swing was detected.
+     * Confirms the swing waiting as a shot. The shot is placed where the swing was detected, whatever the player has done since:
+     * one who swung, walked off the tee and only then picked the club still gets the shot at the tee.
      */
     fun confirmShot(live: LiveRound, clubId: String, rating: ShotRating, swingId: String? = null): LiveRound {
         val swing = live.tracking.pendingSwings.firstOrNull() ?: return live
-        val from = live.tracking.position ?: swing.position
-        val round = RoundEngine.addShot(live.round, clubId, rating, from, swing.timestampMs, swingId)
+        val round = RoundEngine.addShot(live.round, clubId, rating, swing.position, swing.timestampMs, swingId)
         // The ball the player marked was for the shot before this one.
         return measured(live.copy(round = round, tracking = live.tracking.copy(pendingSwings = live.tracking.pendingSwings.drop(1), ballAt = null, rejectedAt = null)))
     }
