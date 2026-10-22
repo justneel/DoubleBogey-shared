@@ -42,4 +42,22 @@ class WatchReportTest {
         assertNull(SyncPaths.decodeReportChannel("/debug/sensor-log/x/5"))
         assertNull(SyncPaths.decodeReportChannel("/debug/report/no-length"))
     }
+
+    @Test
+    fun theEarlyScreenshotChannelNamesTheReportItsLengthAndWhetherItIsAPicture() {
+        val picture = SyncPaths.reportScreenshotChannel("1700-ab12", 9_876L, picture = true)
+        assertEquals(SyncPaths.ReportScreenshotChannel("1700-ab12", 9_876L, picture = true), SyncPaths.decodeReportScreenshotChannel(picture))
+        val problem = SyncPaths.reportScreenshotChannel("1700-ab12", 40L, picture = false)
+        assertEquals(SyncPaths.ReportScreenshotChannel("1700-ab12", 40L, picture = false), SyncPaths.decodeReportScreenshotChannel(problem))
+        assertNull(SyncPaths.decodeReportScreenshotChannel("/debug/report-screenshot/x/gif/5"))
+        assertNull(SyncPaths.decodeReportScreenshotChannel("/debug/report-screenshot/x/png/abc"))
+        assertNull(SyncPaths.decodeReportScreenshotChannel("/debug/report-screenshot//png/5"))
+    }
+
+    @Test
+    fun theEarlyScreenshotAndTheZipAreToldApart() {
+        // The zip's channel is not read as a screenshot, and the screenshot's is not read as a zip.
+        assertNull(SyncPaths.decodeReportScreenshotChannel(SyncPaths.reportChannel("r1", 5L)))
+        assertNull(SyncPaths.decodeReportChannel(SyncPaths.reportScreenshotChannel("r1", 5L, picture = true)))
+    }
 }

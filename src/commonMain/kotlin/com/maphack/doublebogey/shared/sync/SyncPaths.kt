@@ -96,6 +96,30 @@ object SyncPaths {
     }
 
     /**
+     * The watch sends the screenshot of report [id] by itself, ahead of the zip, so the phone can show it while the rest is still
+     * being collected. [reportScreenshotChannel] carries the PNG, or, when there is no picture, the reason as text ([picture] false).
+     */
+    const val DEBUG_REPORT_SCREENSHOT_PREFIX = "/debug/report-screenshot/"
+
+    fun reportScreenshotChannel(id: String, bytes: Long, picture: Boolean) =
+        "$DEBUG_REPORT_SCREENSHOT_PREFIX$id/${if (picture) "png" else "problem"}/$bytes"
+
+    /** What an early screenshot channel path says, or null if it isn't one. */
+    data class ReportScreenshotChannel(val id: String, val bytes: Long, val picture: Boolean)
+
+    fun decodeReportScreenshotChannel(path: String): ReportScreenshotChannel? {
+        if (!path.startsWith(DEBUG_REPORT_SCREENSHOT_PREFIX)) return null
+        val parts = path.removePrefix(DEBUG_REPORT_SCREENSHOT_PREFIX).split('/')
+        if (parts.size != 3 || parts[0].isEmpty()) return null
+        val picture = when (parts[1]) {
+            "png" -> true
+            "problem" -> false
+            else -> return null
+        }
+        return ReportScreenshotChannel(parts[0], parts[2].toLongOrNull() ?: return null, picture)
+    }
+
+    /**
      * The capability the watch app declares in `wear/src/main/res/values/wear.xml`. A phone that finds a reachable node
      * with it knows the watch is connected and has the app, which a paired watch alone doesn't say.
      */
