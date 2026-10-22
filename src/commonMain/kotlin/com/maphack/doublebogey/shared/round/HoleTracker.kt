@@ -212,7 +212,7 @@ object HoleTracker {
     }
 
     /** Scores the hole with [putts] putts and moves on to the next one, with nothing tracked yet. */
-    fun finishHole(live: LiveRound, putts: Int, strokeAdjustment: Int = 0, penalties: Int? = null): LiveRound {
+    fun finishHole(live: LiveRound, putts: Int, strokeAdjustment: Int? = null, penalties: Int? = null): LiveRound {
         val round = RoundEngine.finishHole(measured(live).round, putts, strokeAdjustment, penalties)
         return live.copy(round = round, tracking = live.tracking.forNextHole())
     }
@@ -230,6 +230,16 @@ object HoleTracker {
             return finishHole(live, putts, strokeAdjustment = shotCount - round.shots.size, penalties = penalties)
         }
         return live.copy(round = RoundEngine.editHoleScore(round, holeRef, shotCount, putts, penalties))
+    }
+
+    /**
+     * Adds a shot with no club and no position to the hole being played. The player is playing the hole, so it also counts as
+     * being at the tee. See [RoundEngine.addUntrackedShot].
+     */
+    fun addUntrackedShot(live: LiveRound): LiveRound {
+        val round = RoundEngine.addUntrackedShot(live.round)
+        if (round === live.round) return live
+        return live.copy(round = round, tracking = live.tracking.copy(atTee = live.tracking.atTee || !live.tracking.onGreen))
     }
 
     /** Adds penalty strokes to the hole being played. See [RoundEngine.addPenaltyStrokes]. */

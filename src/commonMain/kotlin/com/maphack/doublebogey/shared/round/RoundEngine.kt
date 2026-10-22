@@ -34,6 +34,11 @@ data class RoundState(
     val discarded: Boolean = false,
     /** Penalty strokes added so far on the current hole. They're scored with the hole, and start over on the next one. */
     val penaltyStrokes: Int = 0,
+    /**
+     * Shots added on the current hole with no club and no position (a shot the player took but didn't track). They count as
+     * strokes when the hole is scored, and start over on the next hole.
+     */
+    val untrackedShots: Int = 0,
 ) {
     val currentHole: Hole get() = holes[holeIndex.coerceAtMost(holes.lastIndex)]
     val nextHole: Hole? get() = holes.getOrNull(holeIndex + 1)
@@ -64,6 +69,7 @@ data class RoundSnapshot(
     val teeId: String? = null,
     val discarded: Boolean = false,
     val penaltyStrokes: Int = 0,
+    val untrackedShots: Int = 0,
 )
 
 /**
@@ -85,6 +91,7 @@ object RoundEngine {
         teeId = state.teeId,
         discarded = state.discarded,
         penaltyStrokes = state.penaltyStrokes,
+        untrackedShots = state.untrackedShots,
     )
 
     /** Rebuilds a round from a snapshot. Returns null if the snapshot doesn't fit the course. */
@@ -106,6 +113,7 @@ object RoundEngine {
             revisionInfo = snapshot.revisionInfo,
             discarded = snapshot.discarded,
             penaltyStrokes = snapshot.penaltyStrokes,
+            untrackedShots = snapshot.untrackedShots,
         )
     }
 
@@ -170,17 +178,31 @@ object RoundEngine {
         return state.copy(penaltyStrokes = (state.penaltyStrokes + count).coerceIn(0, MAX_PENALTY_STROKES))
     }
 
+    /**
+     * Adds a shot with no club and no position to the hole being played, for a shot the player took but didn't track. It counts
+     * as a stroke when the hole is scored. It isn't in [RoundState.shots], so nothing else sees it.
+     */
+    fun addUntrackedShot(state: RoundState): RoundState {
+        if (state.complete || state.untrackedShots >= MAX_UNTRACKED_SHOTS) return state
+        return state.copy(untrackedShots = state.untrackedShots + 1)
+    }
+
+    /** The most untracked shots a hole takes. */
+    const val MAX_UNTRACKED_SHOTS = 20
+
     /** The most penalty strokes a hole takes. */
     const val MAX_PENALTY_STROKES = 9
 
     /**
      * Scores the hole with [putts] putts. The penalty strokes are the ones added so far, unless [penalties] says how many there
-     * are in all, which is what a player who sets them on the screen that saves the hole means.
+     * are in all, which is what a player who sets them on the screen that saves the hole means. [strokeAdjustment] is how many
+     * shots to count beyond the recorded ones, which is the untracked shots added so far unless the screen that saves the hole
+     * says otherwise (it starts from them, so what it says already includes them).
      */
-    fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int = 0, penalties: Int? = null): RoundState {
+    fun finishHole(state: RoundState, putts: Int, strokeAdjustment: Int? = null, penalties: Int? = null): RoundState {
         if (state.complete) return state
         // The count of shots to the green can't go below zero, however many strokes are taken off.
-        val adjustment = strokeAdjustment.coerceAtLeast(-state.shots.size)
+        val adjustment = (strokeAdjustment ?: state.untrackedShots).coerceAtLeast(-state.shots.size)
         val score = HoleScore(
             state.currentHole.ref, state.shots, putts.coerceAtLeast(0),
             par = state.currentHole.par, strokeAdjustment = adjustment,
@@ -192,9 +214,9 @@ object RoundEngine {
         val scored = completed.map { it.holeRef }.toSet()
         val nextIndex = (state.holeIndex + 1..state.holes.lastIndex).firstOrNull { state.holes[it].ref !in scored }
         return if (nextIndex == null) {
-            state.copy(completedHoles = completed, shots = emptyList(), penaltyStrokes = 0, complete = true)
+            state.copy(completedHoles = completed, shots = emptyList(), penaltyStrokes = 0, untrackedShots = 0, complete = true)
         } else {
-            state.copy(completedHoles = completed, holeIndex = nextIndex, shots = emptyList(), penaltyStrokes = 0)
+            state.copy(completedHoles = completed, holeIndex = nextIndex, shots = emptyList(), penaltyStrokes = 0, untrackedShots = 0)
         }
     }
 
@@ -207,7 +229,7 @@ object RoundEngine {
     fun goToHole(state: RoundState, holeRef: Int): RoundState {
         val index = state.holes.indexOfFirst { it.ref == holeRef }
         if (state.complete || index <= state.holeIndex) return state
-        return state.copy(holeIndex = index, shots = emptyList(), penaltyStrokes = 0)
+        return state.copy(holeIndex = index, shots = emptyList(), penaltyStrokes = 0, untrackedShots = 0)
     }
 
     /**

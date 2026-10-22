@@ -331,6 +331,60 @@ class RoundEngineTest {
     }
 
     @Test
+    fun anUntrackedShotCountsAsAStrokeWithNoClubOrPosition() {
+        var s = HoleTracker.onPosition(start(), north(tee, 150.0))
+        assertTrue(HoleTracker.isWalkingToTee(s))
+
+        s = HoleTracker.addUntrackedShot(s)
+        s = HoleTracker.addUntrackedShot(s)
+
+        assertEquals(2, s.round.untrackedShots)
+        assertTrue(s.shots.isEmpty())
+        // The player is playing the hole, so the walk to the tee is over.
+        assertFalse(HoleTracker.isWalkingToTee(s))
+        assertTrue(listening(s))
+
+        val saved = HoleTracker.finishHole(s, putts = 2)
+
+        val score = saved.round.completedHoles.single()
+        assertEquals(2, score.strokeAdjustment)
+        assertEquals(4, score.strokes)
+        // And the next hole starts clean.
+        assertEquals(0, saved.round.untrackedShots)
+    }
+
+    @Test
+    fun theSaveScreenCanChangeTheCountThatStartsFromTheUntrackedShots() {
+        var s = HoleTracker.onPosition(start(), tee)
+        s = HoleTracker.confirmShot(HoleTracker.onSwingDetected(s, tee, 1_000L), "driver", ShotRating.Good)
+        s = HoleTracker.addUntrackedShot(s)
+
+        // The screen shows 1 recorded + 1 untracked = 2 shots, and the player makes it 3.
+        val saved = HoleTracker.finishHole(s, putts = 2, strokeAdjustment = 3 - s.shots.size)
+
+        assertEquals(5, saved.round.completedHoles.single().strokes)
+    }
+
+    @Test
+    fun anUntrackedShotSurvivesASnapshotAndIsLimited() {
+        var round = start().round
+        repeat(RoundEngine.MAX_UNTRACKED_SHOTS + 5) { round = RoundEngine.addUntrackedShot(round) }
+
+        assertEquals(RoundEngine.MAX_UNTRACKED_SHOTS, round.untrackedShots)
+        assertEquals(RoundEngine.MAX_UNTRACKED_SHOTS, RoundEngine.restore(round.course, RoundEngine.snapshot(round))!!.untrackedShots)
+        // A finished round takes no more.
+        val done = round.copy(complete = true, untrackedShots = 0)
+        assertEquals(0, RoundEngine.addUntrackedShot(done).untrackedShots)
+    }
+
+    @Test
+    fun anUntrackedShotIsDroppedWhenTheRoundMovesOnWithoutScoringTheHole() {
+        val s = HoleTracker.addUntrackedShot(HoleTracker.onPosition(start(), tee))
+
+        assertEquals(0, RoundEngine.goToHole(s.round, 2).untrackedShots)
+    }
+
+    @Test
     fun aPlayerWhoNeverReachedTheTeeIsStillIgnoredFarFromIt() {
         val s = HoleTracker.onPosition(HoleTracker.onPosition(start(), north(tee, 150.0)), north(tee, 35.0))
 
