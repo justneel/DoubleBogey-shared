@@ -259,6 +259,77 @@ class RoundEngineTest {
     }
 
     @Test
+    fun aPlayerWhoReachedTheTeeStaysAtItWhenGpsWandersOff() {
+        // Hole 15 on Monday: the sensor came on at the tee, then a fix 3 s later was past 20 m and switched it off again.
+        var s = HoleTracker.onPosition(start(), north(tee, 150.0))
+        assertTrue(HoleTracker.isWalkingToTee(s))
+
+        s = HoleTracker.onPosition(s, north(tee, 12.0))
+        assertTrue(s.tracking.atTee)
+
+        val wandered = HoleTracker.onPosition(s, north(tee, 35.0))
+        assertEquals(false, HoleTracker.isWalkingToTee(wandered))
+        assertTrue(listening(wandered))
+        assertEquals(null, HoleTracker.whyIgnored(wandered, north(tee, 35.0), 5_000L))
+        assertEquals(1, HoleTracker.onSwingDetected(wandered, north(tee, 35.0), 5_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun sayingTheyAreAtTheTeeEndsTheWalkAndTurnsSwingTrackingOn() {
+        val far = north(tee, 150.0)
+        val walking = HoleTracker.onPosition(start(), far)
+        assertTrue(HoleTracker.isWalkingToTee(walking))
+        assertFalse(listening(walking))
+
+        val there = HoleTracker.markAtTee(walking)
+
+        assertEquals(false, HoleTracker.isWalkingToTee(there))
+        assertTrue(listening(there))
+        assertEquals(1, HoleTracker.onSwingDetected(there, far, 5_000L).tracking.pendingSwings.size)
+    }
+
+    @Test
+    fun sayingTheyAreAtTheTeeDoesNothingOnceTheHoleHasAShotOrTheyAreOnTheGreen() {
+        val withShot = HoleTracker.addShot(HoleTracker.onPosition(start(), north(tee, 150.0)), "driver", ShotRating.Good, north(tee, 150.0), 1_000L)
+        assertEquals(withShot, HoleTracker.markAtTee(withShot))
+        val onGreen = HoleTracker.markOnGreen(HoleTracker.onPosition(start(), north(tee, 150.0)))
+        assertEquals(onGreen, HoleTracker.markAtTee(onGreen))
+    }
+
+    @Test
+    fun standingAnywhereOnALongTeeBoxCountsAsArrived() {
+        // A tee box 40 m long, with the hole starting at its near end. The far end is 20+ m from its middle.
+        val box = listOf(tee, north(tee, 40.0), LatLng(north(tee, 40.0).lat, tee.lon + 0.0001), LatLng(tee.lat, tee.lon + 0.0001))
+        val hole = course.holes[0].copy(tees = listOf(box))
+        val round = RoundEngine.start(course.copy(holes = listOf(hole) + course.holes.drop(1)), 1, "round-1", 100L)
+        val farEnd = LatLng(north(tee, 39.0).lat, tee.lon + 0.00005)
+
+        val s = HoleTracker.onPosition(LiveRound(round), farEnd)
+
+        assertTrue(s.tracking.atTee)
+        assertTrue(listening(s))
+    }
+
+    @Test
+    fun aPlayerWhoNeverReachedTheTeeIsStillIgnoredFarFromIt() {
+        val s = HoleTracker.onPosition(HoleTracker.onPosition(start(), north(tee, 150.0)), north(tee, 35.0))
+
+        assertFalse(s.tracking.atTee)
+        assertEquals("the player hasn't reached the tee yet", HoleTracker.whyIgnored(s, north(tee, 35.0), 5_000L))
+    }
+
+    @Test
+    fun beingAtTheTeeIsForgottenOnTheNextHole() {
+        val atTee = HoleTracker.onPosition(start(), tee)
+        assertTrue(atTee.tracking.atTee)
+
+        val next = HoleTracker.finishHole(HoleTracker.markOnGreen(atTee), putts = 2)
+
+        assertFalse(next.tracking.atTee)
+        assertTrue(HoleTracker.isWalkingToTee(HoleTracker.onPosition(next, north(course.holes[1].tee, 150.0))))
+    }
+
+    @Test
     fun nobodyWalksToATeeWithoutAPositionOrOnTheGreen() {
         assertEquals(false, HoleTracker.isWalkingToTee(start()))
         assertEquals(false, HoleTracker.isWalkingToTee(HoleTracker.markOnGreen(HoleTracker.onPosition(start(), north(tee, 150.0)))))
@@ -787,11 +858,10 @@ class RoundEngineTest {
 
     @Test
     fun aWaitingSwingCanBeDeleted() {
-        val s = HoleTracker.onSwingDetected(HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L), north(tee, 50.0), 2L)
+        val s = HoleTracker.onSwingDetected(HoleTracker.onPosition(start(), tee), tee, 1L)
+        assertEquals(listOf(1L), s.pendingSwings.map { it.timestampMs })
 
-        val deleted = HoleTracker.deletePendingSwing(s, index = 1)
-
-        assertEquals(listOf(1L), deleted.pendingSwings.map { it.timestampMs })
+        assertEquals(emptyList(), HoleTracker.deletePendingSwing(s, index = 0).pendingSwings)
         assertEquals(s, HoleTracker.deletePendingSwing(s, index = 5))
     }
 }

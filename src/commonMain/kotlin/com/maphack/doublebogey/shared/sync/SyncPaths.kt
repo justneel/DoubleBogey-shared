@@ -75,6 +75,26 @@ object SyncPaths {
     }
 
     /**
+     * Debug builds only: the watch's debug log (everything `DebugLog` writes) goes to the phone on its own, always, a finished
+     * segment at a time over a Data Layer channel at [watchLogChannel], and the phone keeps it in `files/watch-debug.log`. Like the
+     * sensor log, the watch deletes a segment only after the phone answers with [DEBUG_WATCH_LOG_SAVED] and the segment's name.
+     */
+    const val DEBUG_WATCH_LOG_PREFIX = "/debug/watch-log/"
+    const val DEBUG_WATCH_LOG_SAVED = "/debug/watch-log-saved"
+
+    fun watchLogChannel(name: String, bytes: Long) = "$DEBUG_WATCH_LOG_PREFIX$name/$bytes"
+
+    /** The name and length in a [watchLogChannel] path, or null if it isn't one. */
+    fun decodeWatchLogChannel(path: String): Pair<String, Long>? {
+        if (!path.startsWith(DEBUG_WATCH_LOG_PREFIX)) return null
+        val rest = path.removePrefix(DEBUG_WATCH_LOG_PREFIX)
+        val slash = rest.lastIndexOf('/')
+        if (slash <= 0) return null
+        val bytes = rest.substring(slash + 1).toLongOrNull() ?: return null
+        return rest.substring(0, slash) to bytes
+    }
+
+    /**
      * Debug builds only: **Screenshot the watch** on the phone. The phone sends [DEBUG_REPORT_REQUEST] with a report ID, and the
      * watch answers with a zip (the screenshot and everything it knows, see `WatchReport`) over a Data Layer channel at
      * [reportChannel]. Release builds neither send nor read them.

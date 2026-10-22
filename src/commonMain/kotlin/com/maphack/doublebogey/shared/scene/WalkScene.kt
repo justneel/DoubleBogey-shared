@@ -109,6 +109,18 @@ object WalkLayout {
         )
     }
 
+    /**
+     * How far [player] is from the tee of [next], for deciding whether they have arrived: 0 inside a tee box, otherwise the distance
+     * to the edge of the nearest box. Tee boxes are big (some are 15 by 38 m) and the player can stand anywhere on one, so the middle
+     * of a box says little about whether they are at it. Without mapped tee boxes it is the distance to the start of the hole line.
+     */
+    fun distanceToTeeMeters(next: Hole, player: LatLng): Double {
+        if (next.tees.isEmpty()) return Geo.distanceMeters(player, next.tee)
+        return next.tees.minOf { box ->
+            if (Geo.contains(box, player)) 0.0 else Geo.distanceToPolylineMeters(player, box + box.first())
+        }
+    }
+
     /** The spot to walk to: the middle of the tee box nearest [player], or the start of the hole line if tee boxes aren't mapped. */
     fun teePoint(next: Hole, player: LatLng): LatLng {
         val nearestBox = next.tees.minByOrNull { Geo.distanceMeters(player, Geo.centroid(it)) }

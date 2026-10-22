@@ -60,4 +60,14 @@ class WatchReportTest {
         assertNull(SyncPaths.decodeReportScreenshotChannel(SyncPaths.reportChannel("r1", 5L)))
         assertNull(SyncPaths.decodeReportChannel(SyncPaths.reportScreenshotChannel("r1", 5L, picture = true)))
     }
+
+    @Test
+    fun theWatchLogChannelPathNamesTheSegmentAndItsLength() {
+        val path = SyncPaths.watchLogChannel("seg-1700.jsonl", 4_096L)
+        assertEquals("seg-1700.jsonl" to 4_096L, SyncPaths.decodeWatchLogChannel(path))
+        assertNull(SyncPaths.decodeWatchLogChannel("/debug/watch-log/no-length"))
+        // It isn't read as the sensor log, or the other way round.
+        assertNull(SyncPaths.decodeSensorLogChannel(path))
+        assertNull(SyncPaths.decodeWatchLogChannel(SyncPaths.sensorLogChannel("seg-1.jsonl", 5L)))
+    }
 }

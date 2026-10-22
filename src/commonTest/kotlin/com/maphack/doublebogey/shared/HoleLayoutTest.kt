@@ -256,6 +256,34 @@ class WalkLayoutTest {
     }
 
     @Test
+    fun arrivingIsMeasuredFromTheEdgeOfTheTeeBoxNotItsMiddle() {
+        // A long tee box: 40 m from end to end, so its ends are 20 m from the middle.
+        val box = listOf(player, north(player, 40.0), east(north(player, 40.0), 10.0), east(player, 10.0))
+        val hole = next.copy(tees = listOf(box))
+        val layout = com.maphack.doublebogey.shared.scene.WalkLayout
+
+        // Inside the box, at its far end, 20 m from the middle: it counts as at the tee.
+        assertEquals(0.0, layout.distanceToTeeMeters(hole, east(north(player, 38.0), 5.0)), 0.01)
+        // Beside the box, 15 m from its edge.
+        assertEquals(15.0, layout.distanceToTeeMeters(hole, east(north(player, 20.0), 25.0)), 0.5)
+        // Past the end of the box.
+        assertEquals(30.0, layout.distanceToTeeMeters(hole, north(player, 70.0)), 0.5)
+    }
+
+    @Test
+    fun theNearestOfSeveralTeeBoxesCounts() {
+        fun box(at: LatLng) = listOf(at, east(at, 8.0), east(north(at, 8.0), 8.0), north(at, 8.0))
+        val hole = next.copy(tees = listOf(box(north(player, 200.0)), box(player)))
+
+        assertEquals(0.0, com.maphack.doublebogey.shared.scene.WalkLayout.distanceToTeeMeters(hole, east(player, 4.0)), 0.01)
+    }
+
+    @Test
+    fun withoutMappedTeeBoxesItIsTheDistanceToTheStartOfTheHoleLine() {
+        assertEquals(60.0, com.maphack.doublebogey.shared.scene.WalkLayout.distanceToTeeMeters(next.copy(tees = emptyList()), north(teeSpot, 60.0)), 0.5)
+    }
+
+    @Test
     fun theTeeStaysUpAndTheCompassOnlyTurnsTheCone() {
         // The tee is north of the player. Facing east, the map doesn't turn: the tee is still straight up, and the cone points right.
         val scene = com.maphack.doublebogey.shared.scene.WalkLayout.build(next.copy(line = listOf(north(player, 80.0), north(player, 200.0))), player, headingDegrees = 90.0)

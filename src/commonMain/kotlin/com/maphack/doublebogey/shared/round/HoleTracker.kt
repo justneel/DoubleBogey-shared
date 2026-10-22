@@ -22,6 +22,11 @@ data class HoleTracking(
     val ballAt: LatLng? = null,
     /** Where the player turned down the last detected swing as not a shot. Another swing within [TrackingTuning.rejectMoveMeters] of it is ignored. */
     val rejectedAt: LatLng? = null,
+    /**
+     * True once the player has been within [TrackingTuning.arriveAtTeeMeters] of this hole's tee. It holds for the rest of the hole,
+     * so a GPS fix that wanders a little farther doesn't switch swing tracking off or bring back the walk to the tee.
+     */
+    val atTee: Boolean = false,
 ) {
     /** True once the player has reached the green of this hole, or marked it. The apps then offer to save the hole. */
     val onGreen: Boolean get() = greenEntry != null
@@ -53,10 +58,24 @@ object HoleTracker {
         val (round, tracking) = live
         val waiting = tracking.pendingSwings.firstOrNull()
         val abandoned = waiting != null && Geo.distanceMeters(waiting.position, position) > live.tuning.abandonMoveMeters
-        val moved = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
+        val movedWithoutArrival = if (abandoned) tracking.copy(position = position, pendingSwings = emptyList(), rejectedAt = waiting?.position) else tracking.copy(position = position)
+        val arrivedAtTee = !round.complete && !tracking.atTee && !tracking.onGreen &&
+            WalkLayout.distanceToTeeMeters(round.currentHole, position) <= live.tuning.arriveAtTeeMeters
+        val moved = if (arrivedAtTee) movedWithoutArrival.copy(atTee = true) else movedWithoutArrival
         val reachedGreen = !round.complete && live.tuning.greenFromGps && tracking.greenEntry == null && round.currentHole.distanceToGreenMeters(position) <= live.tuning.greenReachMeters
         val next = if (reachedGreen) live.copy(tracking = moved.copy(greenEntry = position)) else live.copy(tracking = moved)
         return if (reachedGreen || abandoned) measured(next) else next
+    }
+
+    /**
+     * Says the player is at the tee of the hole in play, for when GPS never puts them within [TrackingTuning.arriveAtTeeMeters] of
+     * it, such as on a tee the map doesn't have. It ends the walk to the tee and turns swing tracking on. Does nothing once the hole
+     * has a shot, the player is on the green, or they were already at the tee.
+     */
+    fun markAtTee(live: LiveRound): LiveRound {
+        val (round, tracking) = live
+        if (round.complete || tracking.atTee || tracking.onGreen || round.shots.isNotEmpty()) return live
+        return live.copy(tracking = tracking.copy(atTee = true))
     }
 
     /** Moves to the green by hand, for holes where the green isn't mapped or GPS missed it. */
@@ -97,7 +116,7 @@ object HoleTracker {
         if (!live.tuning.saveAtNextTee) return live
         val next = round.nextHole ?: return live
         if (round.complete || (tracking.ballAt == null && !tracking.onGreen)) return live
-        if (Geo.distanceMeters(position, WalkLayout.teePoint(next, position)) > live.tuning.arriveAtTeeMeters) return live
+        if (WalkLayout.distanceToTeeMeters(next, position) > live.tuning.arriveAtTeeMeters) return live
         return finishHole(live, round.puttSuggestion)
     }
 
@@ -116,10 +135,10 @@ object HoleTracker {
         val finishedOrOnGreen = tracking.ballAt != null || (tracking.onGreen && round.currentHole.isOnGreen(position))
         if (finishedOrOnGreen) {
             val next = round.nextHole ?: return false
-            return Geo.distanceMeters(position, WalkLayout.teePoint(next, position)) <= live.tuning.arriveAtTeeMeters
+            return WalkLayout.distanceToTeeMeters(next, position) <= live.tuning.arriveAtTeeMeters
         }
-        return !(round.shots.isEmpty() && !tracking.onGreen &&
-            Geo.distanceMeters(position, WalkLayout.teePoint(round.currentHole, position)) > live.tuning.arriveAtTeeMeters)
+        return !(round.shots.isEmpty() && !tracking.onGreen && !tracking.atTee &&
+            WalkLayout.distanceToTeeMeters(round.currentHole, position) > live.tuning.arriveAtTeeMeters)
     }
 
     /** Why [onSwingDetected] would ignore a swing at [position], or null when it would queue it. For the debug log. */
@@ -129,8 +148,8 @@ object HoleTracker {
         if (round.complete) return "the round is over"
         if (tracking.ballAt != null) return "the player finished tracking and is putting"
         if (tracking.onGreen && round.currentHole.isOnGreen(position)) return "the player is on the green"
-        if (round.shots.isEmpty() && !tracking.onGreen &&
-            Geo.distanceMeters(position, WalkLayout.teePoint(round.currentHole, position)) > live.tuning.arriveAtTeeMeters
+        if (round.shots.isEmpty() && !tracking.onGreen && !tracking.atTee &&
+            WalkLayout.distanceToTeeMeters(round.currentHole, position) > live.tuning.arriveAtTeeMeters
         ) return "the player hasn't reached the tee yet"
         if (tracking.rejectedAt?.let { Geo.distanceMeters(it, position) < tuning.rejectMoveMeters } == true) return "the player hasn't moved ${tuning.rejectMoveMeters.toInt()} m since the last swing they turned down"
         val lastShot = round.shots.lastOrNull()
@@ -229,13 +248,13 @@ object HoleTracker {
     /**
      * True when the hole being played hasn't been started: no shot yet, and the player is farther than
      * [TrackingTuning.arriveAtTeeMeters] from its tee. The apps then show the way to the tee. A device that has seen the player at the
-     * tee ignores it for the rest of the hole.
+     * tee ([HoleTracking.atTee]) ignores it for the rest of the hole.
      */
     fun isWalkingToTee(live: LiveRound): Boolean {
         val (round, tracking) = live
         val position = tracking.position ?: return false
-        if (round.complete || tracking.onGreen || round.shots.isNotEmpty() || tracking.pendingSwings.isNotEmpty()) return false
-        return Geo.distanceMeters(position, WalkLayout.teePoint(round.currentHole, position)) > live.tuning.arriveAtTeeMeters
+        if (round.complete || tracking.onGreen || tracking.atTee || round.shots.isNotEmpty() || tracking.pendingSwings.isNotEmpty()) return false
+        return WalkLayout.distanceToTeeMeters(round.currentHole, position) > live.tuning.arriveAtTeeMeters
     }
 
     /**
