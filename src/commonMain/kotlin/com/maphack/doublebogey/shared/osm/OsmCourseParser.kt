@@ -23,6 +23,12 @@ object OsmCourseParser {
     /** How far apart the points are that we test along a hole line to see how much of it a fairway covers. */
     private const val FAIRWAY_SAMPLE_M = 8.0
 
+    /** The `highway` values that are a way to walk or ride a cart, not a road for traffic. */
+    private val PATH_HIGHWAYS = setOf("path", "footway", "cycleway", "pedestrian", "steps", "service", "track")
+
+    /** The `golf` values that mark a path. */
+    private val PATH_GOLF_TAGS = setOf("cartpath", "path")
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Parses the raw JSON text of an Overpass response (requested with `out geom`). */
@@ -69,8 +75,20 @@ object OsmCourseParser {
             )
         }.sortedBy { it.ref }
 
-        return Course(osmId = courseId, name = name, holes = holes)
+        return Course(osmId = courseId, name = name, holes = holes, paths = elements.pathLines())
     }
+
+    /**
+     * Every path way: `golf=cartpath` or `golf=path`, or a `highway` that people walk or ride a cart on. A way tagged
+     * `access=no` or `area=yes` is left out. A path that OSM marks `access=private` is kept, because cart paths often are.
+     */
+    private fun List<OverpassElement>.pathLines(): List<List<LatLng>> =
+        filter { it.type == "way" && isPath(it.tags) }
+            .mapNotNull { way -> way.geometry?.map { it.toLatLng() }?.takeIf { it.size >= 2 } }
+
+    private fun isPath(tags: Map<String, String>): Boolean =
+        (tags["golf"] in PATH_GOLF_TAGS || tags["highway"] in PATH_HIGHWAYS) &&
+            tags["access"] != "no" && tags["area"] != "yes"
 
     /** A tee box belongs to the hole in its `ref` tag, or else to the hole whose line starts nearest to it (within [MAX_TEE_DISTANCE_M]). */
     private fun teeBelongsTo(

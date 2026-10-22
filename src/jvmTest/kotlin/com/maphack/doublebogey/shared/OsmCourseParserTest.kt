@@ -1,5 +1,6 @@
 package com.maphack.doublebogey.shared
 
+import com.maphack.doublebogey.shared.geo.LatLng
 import com.maphack.doublebogey.shared.osm.OsmCourseParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -191,5 +192,59 @@ class FairwayAssignmentTest {
         )
         assertEquals(1, shared.holes.first { it.ref == 1 }.fairways.size)
         assertEquals(1, shared.holes.first { it.ref == 2 }.fairways.size)
+    }
+}
+
+class PathParserTest {
+    private fun way(id: Int, tags: String, vararg points: Pair<Double, Double>) =
+        """{"type":"way","id":$id,"tags":{$tags},"geometry":[${points.joinToString(",") { """{"lat":${it.first},"lon":${it.second}}""" }}]}"""
+
+    private val holeLine = """{"type":"way","id":1,"tags":{"golf":"hole","ref":"1"},"geometry":[{"lat":37.0,"lon":-122.0},{"lat":37.002,"lon":-122.0}]}"""
+
+    private fun parse(vararg features: String) =
+        OsmCourseParser.parse("""{"elements":[${(listOf(holeLine) + features).joinToString(",")}]}""", 99L)
+
+    private val a = 37.0 to -122.0
+    private val b = 37.001 to -122.0
+    private val c = 37.001 to -121.999
+
+    @Test
+    fun readsCartPathsAndWalkingPaths() {
+        val course = parse(
+            way(10, """"golf":"cartpath","golf_cart":"yes","highway":"path"""", a, b),
+            way(11, """"highway":"footway"""", b, c),
+            way(12, """"golf":"path"""", a, c),
+            way(13, """"highway":"service"""", a, b, c),
+            way(14, """"highway":"track"""", a, c),
+        )
+        assertEquals(5, course.paths.size)
+        assertEquals(3, course.paths[3].size)
+        assertEquals(listOf(LatLng(37.0, -122.0), LatLng(37.001, -122.0)), course.paths.first())
+    }
+
+    @Test
+    fun keepsPrivatePathsButNotClosedOnesOrAreas() {
+        val course = parse(
+            way(20, """"highway":"path","access":"private"""", a, b),
+            way(21, """"highway":"path","access":"no"""", a, b),
+            way(22, """"highway":"pedestrian","area":"yes"""", a, b, c, a),
+        )
+        assertEquals(1, course.paths.size)
+    }
+
+    @Test
+    fun leavesOutRoadsAndOtherWays() {
+        val course = parse(
+            way(30, """"highway":"residential"""", a, b),
+            way(31, """"highway":"trunk"""", a, b),
+            way(32, """"waterway":"stream"""", a, b),
+            way(33, """"highway":"path"""", a),
+        )
+        assertEquals(0, course.paths.size)
+    }
+
+    @Test
+    fun aCourseWithNoPathsHasNone() {
+        assertEquals(emptyList(), parse().paths)
     }
 }

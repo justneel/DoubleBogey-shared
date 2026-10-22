@@ -11,6 +11,12 @@ data class Course(
     val osmId: Long,
     val name: String?,
     val holes: List<Hole>,
+    /**
+     * Cart paths and walking paths inside the course, as open lines of points (`golf=cartpath`, and `highway` of path,
+     * footway, cycleway, pedestrian, steps, service or track). They belong to the course, not a hole, because a path
+     * links one hole to the next. Ways tagged `access=no` and areas are left out. Empty when OSM maps none.
+     */
+    val paths: List<List<LatLng>> = emptyList(),
     /** The course's printed scorecard, when the server has one. */
     val scorecard: Scorecard? = null,
 ) {
