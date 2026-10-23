@@ -20,6 +20,8 @@ class OverpassException(message: String, cause: Throwable? = null) : Exception(m
 class OverpassClient(
     private val endpoints: List<String> = DEFAULT_ENDPOINTS,
     private val http: HttpClient = defaultHttpClient(),
+    /** Sent with every request. They go to every endpoint. */
+    private val headers: Map<String, String> = emptyMap(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -42,7 +44,9 @@ class OverpassClient(
         val failures = mutableListOf<String>()
         for (endpoint in endpoints) {
             try {
-                val body = http.submitForm(endpoint, parameters { append("data", ql) }).bodyAsText()
+                val body = http.submitForm(endpoint, parameters { append("data", ql) }) {
+                    this@OverpassClient.headers.forEach { (name, value) -> header(name, value) }
+                }.bodyAsText()
                 // Overpass reports some errors as an HTML or XML page with a 200 status.
                 if (!body.trimStart().startsWith("{")) {
                     failures += "$endpoint: server returned a non-JSON error page"
