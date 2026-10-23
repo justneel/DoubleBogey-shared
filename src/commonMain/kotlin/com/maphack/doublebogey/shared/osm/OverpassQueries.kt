@@ -29,7 +29,7 @@ object OverpassQueries {
      * some courses are mapped as a multipolygon relation.
      */
     fun courseFeatures(courseId: Long, osmType: String = "way"): String = """
-        [out:json][timeout:60];
+        [out:json][timeout:300];
         $osmType($courseId)->.course;
         .course map_to_area->.area;
         (
