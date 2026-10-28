@@ -22,6 +22,21 @@ class ScorecardTest {
     )
 
     @Test
+    fun aNineHoleCourseRatingForEighteenHolesIsHalved() {
+        fun nine(rating: Double?) = Scorecard(
+            1L, listOf(Tee("blue", "Blue", rating, 111)),
+            (1..9).map { HoleCard(it, par = if (it == 1) 5 else 4, yards = mapOf("blue" to 300)) },
+        ) // par 37
+        assertEquals(35.6, nine(35.6).loopRating("blue")) // already for 9 holes
+        assertEquals(34.0, nine(68.0).loopRating("blue")) // for 18 holes
+        assertEquals(null, nine(null).loopRating("blue"))
+        assertEquals(null, nine(35.6).loopRating("red"))
+        // An 18-hole card's rating is never halved.
+        val eighteen = Scorecard(1L, listOf(Tee("blue", "Blue", 71.2, 125)), (1..18).map { HoleCard(it, par = 4, yards = mapOf("blue" to 300)) })
+        assertEquals(71.2, eighteen.loopRating("blue"))
+    }
+
+    @Test
     fun aConsistentCardHasNoProblems() {
         assertEquals(emptyList(), card.problems())
         assertEquals(7, card.totalPar)

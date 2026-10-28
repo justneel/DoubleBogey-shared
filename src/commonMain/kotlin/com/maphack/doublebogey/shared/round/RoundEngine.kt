@@ -270,13 +270,20 @@ object RoundEngine {
         return endRound(state).copy(discarded = true)
     }
 
-    fun toRound(state: RoundState, finishedAtMs: Long?): Round = Round(
-        id = state.roundId,
-        courseId = state.course.osmId,
-        courseName = state.course.name,
-        startedAtMs = state.startedAtMs,
-        finishedAtMs = finishedAtMs,
-        holes = state.completedHoles,
-        teeId = state.teeId,
-    )
+    fun toRound(state: RoundState, finishedAtMs: Long?): Round {
+        val card = state.course.scorecard
+        val tee = card?.tees?.firstOrNull { it.id == state.teeId }
+        return Round(
+            id = state.roundId,
+            courseId = state.course.osmId,
+            courseName = state.course.name,
+            startedAtMs = state.startedAtMs,
+            finishedAtMs = finishedAtMs,
+            holes = state.completedHoles,
+            teeId = state.teeId,
+            courseHoleCount = card?.holes?.size ?: Round.DEFAULT_COURSE_HOLES,
+            teeRating = tee?.let { card.loopRating(it.id) },
+            teeSlope = tee?.slope,
+        )
+    }
 }

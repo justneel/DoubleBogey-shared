@@ -78,6 +78,12 @@ data class Round(
     val holes: List<HoleScore>,
     /** The tee the round was played from, as a scorecard tee id. Null when the player didn't choose one. */
     val teeId: String? = null,
+    /** How many holes the course has (its scorecard's count), so a 9-hole round at a 9-hole course can be told from half a round at an 18-hole one. */
+    val courseHoleCount: Int = DEFAULT_COURSE_HOLES,
+    /** The course rating of that tee for one round over the course's holes, kept so a handicap needs no course. Null when the card didn't give one. */
+    val teeRating: Double? = null,
+    /** The slope rating of that tee, kept with [teeRating]. */
+    val teeSlope: Int? = null,
 ) {
     val totalStrokes: Int get() = holes.sumOf { it.strokes }
 
@@ -89,4 +95,8 @@ data class Round(
 
     val totalPutts: Int get() = holes.sumOf { it.putts }
     val allShots: List<Shot> get() = holes.flatMap { it.shots }
+
+    companion object {
+        const val DEFAULT_COURSE_HOLES = 18
+    }
 }

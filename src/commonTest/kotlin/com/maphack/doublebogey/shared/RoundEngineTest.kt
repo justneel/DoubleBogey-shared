@@ -557,6 +557,21 @@ class RoundEngineTest {
     }
 
     @Test
+    fun aSavedRoundKeepsItsTeesRatingAndSlope() {
+        val rated = card.copy(tees = listOf(com.maphack.doublebogey.shared.scorecard.Tee("blue", "Blue", rating = 71.2, slope = 125), card.tees[1]))
+        val blue = RoundEngine.toRound(RoundEngine.start(course.withScorecard(rated), 1, "r1", 0L, teeId = "blue"), null)
+        assertEquals(71.2, blue.teeRating)
+        assertEquals(125, blue.teeSlope)
+
+        val red = RoundEngine.toRound(RoundEngine.start(course.withScorecard(rated), 1, "r2", 0L, teeId = "red"), null)
+        assertNull(red.teeRating)
+        assertNull(red.teeSlope)
+        assertNull(RoundEngine.toRound(RoundEngine.start(course, 1, "r3", 0L), null).teeRating)
+        assertEquals(3, blue.courseHoleCount) // the test card has three holes
+        assertEquals(18, RoundEngine.toRound(RoundEngine.start(course, 1, "r3", 0L), null).courseHoleCount)
+    }
+
+    @Test
     fun anUnknownTeeIsIgnored() {
         val s = RoundEngine.start(course.withScorecard(card), 1, "r1", 0L, teeId = "purple")
         assertNull(s.teeId)

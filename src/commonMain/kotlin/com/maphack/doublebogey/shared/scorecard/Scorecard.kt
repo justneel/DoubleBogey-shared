@@ -42,6 +42,9 @@ data class HoleCard(
     val yards: Map<String, Int> = emptyMap(),
 )
 
+/** A rating this many times the 9-hole par is for 18 holes. Ratings run within a few strokes of par, so 1.5 times it is well clear of both. */
+private const val EIGHTEEN_HOLE_RATING_RATIO = 1.5
+
 /** What the course's printed scorecard says: tees, then par and yardage for each hole. */
 @Serializable
 data class Scorecard(
@@ -56,6 +59,17 @@ data class Scorecard(
 
     /** The par for the whole course from one tee, counting holes that play differently from it. */
     fun totalPar(teeId: String): Int = holes.sumOf { it.parByTee[teeId] ?: it.par }
+
+    /**
+     * The rating of the tee with [teeId] for one round over this card's holes, or null when the tee has no rating.
+     * A 9-hole course's card gives either the rating for its 9 holes (a number near the par) or the rating for playing
+     * it twice, as 18 holes (a number near twice the par). The second is halved, so the result is for the holes played once.
+     */
+    fun loopRating(teeId: String): Double? {
+        val rating = tees.firstOrNull { it.id == teeId }?.rating ?: return null
+        val par = totalPar(teeId)
+        return if (holes.size == 9 && par > 0 && rating > par * EIGHTEEN_HOLE_RATING_RATIO) rating / 2 else rating
+    }
 
     fun hole(number: Int): HoleCard? = holes.firstOrNull { it.hole == number }
 
