@@ -20,6 +20,9 @@ object SyncPaths {
      */
     const val CLUB_STATS = "/club-stats"
 
+    /** The wind over the course, as `Wind` JSON. The phone fetches it and sends it while the Wind setting is on, and removes it when it's off. */
+    const val WIND = "/wind"
+
     /** The phone settings the watch follows, as `WatchSettings` JSON. */
     const val SETTINGS = "/settings"
     const val IMAGERY_PREFIX = "/imagery"
@@ -183,6 +186,7 @@ object SyncPaths {
     }
     fun isBag(path: String) = path == BAG
     fun isClubStats(path: String) = path == CLUB_STATS
+    fun isWind(path: String) = path == WIND
     fun isSettings(path: String) = path == SETTINGS
     fun isRoundCopy(path: String) = roundCopyId(path) != null && roundCopyDevice(path) != null
 

@@ -24,6 +24,8 @@ data class WatchSettings(
     val recommendClub: Boolean = true,
     /** Recommend the club for how far the shot plays once the climb or drop to the pin is counted, and use how far past shots played the same way. */
     val playsLike: Boolean = true,
+    /** Show the wind over the course. The phone sends it only while this is on. */
+    val showWind: Boolean = true,
     /** Draw the aerial images the phone sent. When off, the watch draws every map from the hole's shapes, and keeps the images it has until the round ends. */
     val aerialImagery: Boolean = true,
     /** Pinch the watch's hole map to zoom. When off, a pinch does nothing. */
