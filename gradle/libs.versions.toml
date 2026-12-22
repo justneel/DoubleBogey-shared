@@ -1,10 +1,12 @@
 [versions]
+openfeature = "0.9.0"
 kotlin = "2.2.20"
 coroutines = "1.10.2"
 serialization = "1.9.0"
 ktor = "3.2.0"
 
 [libraries]
+openfeature-kotlin-sdk = { module = "dev.openfeature:kotlin-sdk", version.ref = "openfeature" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }

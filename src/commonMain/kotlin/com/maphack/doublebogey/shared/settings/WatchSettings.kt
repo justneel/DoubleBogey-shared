@@ -1,5 +1,6 @@
 package com.maphack.doublebogey.shared.settings
 
+import com.maphack.doublebogey.shared.flags.FlagConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -50,6 +51,8 @@ data class WatchSettings(
     val recordExercise: Boolean = false,
     /** Debug builds only: the limits that decide when a detected swing counts or is dropped. */
     val tuning: TrackingTuning = TrackingTuning(),
+    /** The feature flag rules and the phone's install ID, so the watch decides its flags the way the phone does. */
+    val flags: FlagConfig = FlagConfig(),
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 

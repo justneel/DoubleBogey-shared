@@ -30,6 +30,9 @@ object SyncPaths {
     /** The start of the path of every exercise summary the watch sends. */
     const val EXERCISE_PREFIX = "/exercise/"
 
+    /** The start of the path of every crash report the watch sends. */
+    const val CRASH_PREFIX = "/crash/"
+
     /** The start of the path of every round copy. */
     const val ROUND_COPIES_PREFIX = "/round/"
 
@@ -169,6 +172,11 @@ object SyncPaths {
 
     /** Where the watch puts the [com.maphack.doublebogey.shared.exercise.ExerciseSummary] of a round. */
     fun exercise(roundId: String) = "$EXERCISE_PREFIX$roundId"
+
+    /** Where the watch puts a [com.maphack.doublebogey.shared.crash.CrashReport] for the phone to upload. */
+    fun crash(id: String) = "$CRASH_PREFIX$id"
+
+    fun isCrash(path: String) = path.startsWith(CRASH_PREFIX) && path.length > CRASH_PREFIX.length
 
     fun isExercise(path: String) = path.startsWith(EXERCISE_PREFIX) && path.length > EXERCISE_PREFIX.length
 

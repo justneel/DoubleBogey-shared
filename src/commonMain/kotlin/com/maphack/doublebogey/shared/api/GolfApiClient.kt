@@ -1,15 +1,21 @@
 package com.maphack.doublebogey.shared.api
 
+import com.maphack.doublebogey.shared.crash.CrashReport
+import com.maphack.doublebogey.shared.flags.FlagRules
 import com.maphack.doublebogey.shared.model.Course
 import com.maphack.doublebogey.shared.model.CourseJson
 import com.maphack.doublebogey.shared.scorecard.Scorecard
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -62,10 +68,22 @@ class GolfApiClient(
     suspend fun scorecard(courseId: Long): Scorecard =
         decode(Scorecard.serializer(), get("/v1/courses/$courseId/scorecard").text())
 
+    /** The feature flag rules. The apps decide for themselves which flags are on (see [com.maphack.doublebogey.shared.flags.FlagEvaluator]). */
+    suspend fun flags(): FlagRules = decode(FlagRules.serializer(), get("/v1/flags").text())
+
+    /** Sends one crash report. The server keeps one per [CrashReport.id], so sending it again is safe. */
+    suspend fun reportCrash(report: CrashReport) {
+        send(HttpMethod.Post, "/v1/crashes") { contentType(ContentType.Application.Json); setBody(report.toJson()) }
+    }
+
     // --- Plumbing ---
 
-    private suspend fun get(path: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
-        val response = http.get("$root$path") {
+    private suspend fun get(path: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse =
+        send(HttpMethod.Get, path, configure)
+
+    private suspend fun send(method: HttpMethod, path: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
+        val response = http.request("$root$path") {
+            this.method = method
             token?.takeIf { it.isNotEmpty() }?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             appVersion?.let { header("X-App-Version", it) }
             configure()

@@ -36,6 +36,7 @@ class GolfApiClientContractTest {
             when {
                 path == "/v1/courses" && request.url.parameters["q"] != null -> respond(fixture("courses-search"), headers = json)
                 path == "/v1/courses" -> respond(fixture("courses-near"), headers = json)
+                path == "/v1/flags" -> respond(fixture("flags"), headers = json)
                 path == "/v1/courses/31345297" -> respond(fixture("course-detail"), headers = json)
                 path == "/v1/courses/31345297/course" -> respond(fixture("course"), headers = json)
                 path == "/v1/courses/31345297/scorecard" -> respond(fixture("scorecard"), headers = json)
@@ -54,6 +55,35 @@ class GolfApiClientContractTest {
         assertTrue(nearby.hasScorecard && nearby.mapped)
         assertNotNull(nearby.distanceMeters)
         assertEquals(1, client().search("buchanan").size)
+    }
+
+    @Test
+    fun readsTheFeatureFlagRules() = runTest {
+        val flags = client().flags().flags
+        assertEquals(com.maphack.doublebogey.shared.flags.FlagRule(true, 25, listOf("tester-1"), 2), flags["club-wizard"])
+        assertEquals(false, flags.getValue("dark-map").enabled)
+    }
+
+    @Test
+    fun postsACrashReportWithTheToken() = runTest {
+        var seen: Triple<String, String, String?>? = null
+        val engine = MockEngine { request ->
+            seen = Triple(request.method.value, request.url.encodedPath, request.headers[HttpHeaders.Authorization])
+            respond("""{"saved":true}""", HttpStatusCode.Created, json)
+        }
+        val report = com.maphack.doublebogey.shared.crash.CrashReport.from(
+            IllegalStateException("boom"), "id-1", "phone", false, 3, "0.3", 1L, "install-1", 34, "Google Pixel", "main",
+        )
+        GolfApiClient(HttpClient(engine), "http://localhost", "secret").reportCrash(report)
+        assertEquals(Triple("POST", "/v1/crashes", "Bearer secret"), seen)
+    }
+
+    @Test
+    fun aRejectedCrashReportThrowsWithItsStatus() = runTest {
+        val engine = MockEngine { respond("""{"error":"Too many.","code":null}""", HttpStatusCode.TooManyRequests, json) }
+        val report = com.maphack.doublebogey.shared.crash.CrashReport.from(IllegalStateException(), "i", "phone", false, 1, "1", 1L, "", 1, "d", "t")
+        val failure = assertFailsWith<ApiException> { GolfApiClient(HttpClient(engine), "http://localhost", "t").reportCrash(report) }
+        assertEquals(429, failure.status)
     }
 
     @Test
