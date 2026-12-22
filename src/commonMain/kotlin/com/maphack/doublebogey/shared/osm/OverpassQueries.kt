@@ -9,7 +9,7 @@ object OverpassQueries {
     const val PATH_MARGIN_METERS = 50
 
     /** The path ways within [PATH_MARGIN_METERS] of the course (the set `.course`): walking paths, and `golf=cartpath` and `golf=path`. */
-    private val pathsNearCourse = """
+    val pathsNearCourse = """
           way["highway"~"^(path|footway|service|track|cycleway|pedestrian|steps)${'$'}"](around.course:$PATH_MARGIN_METERS);
           way["golf"~"^(cartpath|path)${'$'}"](around.course:$PATH_MARGIN_METERS);
     """.trimEnd()
