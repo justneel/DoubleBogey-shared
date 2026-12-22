@@ -23,4 +23,18 @@ Other repositories include this one as a Git submodule in a folder named `shared
    git submodule update --remote shared
    ```
 
+## License
+
+Copyright 2026 Neel Parekh. The code is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md):
+
+- You can read, use, change, and share it for noncommercial purposes, such as personal projects and study.
+- You can't sell it or use it for commercial purposes. Only the copyright holder can.
+- If you share it, include the license and its copyright notice.
+
+This summary isn't the license. Read [LICENSE.md](LICENSE.md) for the terms. For commercial use, ask for a separate license first.
+
+The license doesn't cover third-party libraries or the OpenStreetMap test data. They keep their own terms.
+
+## Credits
+
 Course shapes in the test data are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
